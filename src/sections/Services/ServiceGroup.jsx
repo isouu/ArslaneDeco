@@ -2,7 +2,7 @@ import {Carousel,CarouselContent,CarouselItem,CarouselPrevious,CarouselNext,} fr
 import FinishCard from './FinishCard'
 
 const arrowClass =
-  'static size-11 translate-y-0 rounded-full border-[#C4992C] bg-[#FFF3D1] text-[#6B5110] ' +
+  'static size-11 translate-y-0 rounded-full border-[#C4992C] bg-white text-[#6B5110] ' +
   'transition hover:bg-[#C4992C] hover:text-white ' +
   'focus-visible:ring-2 focus-visible:ring-[#C4992C] focus-visible:ring-offset-2 ' +
   'disabled:border-[#C4992C]/30 disabled:bg-transparent disabled:text-[#C4992C]/40'
@@ -21,7 +21,7 @@ const ServiceGroup = ({ title, description, finishes }) => {
             
           {/* Title and description */}
             <h3
-            className="inline-flex items-center gap-4 text-3xl font-extrabold tracking-wide text-[#674d0d] md:text-3xl"
+            className="inline-flex items-center gap-4 text-3xl font-extrabold tracking-wide text-black md:text-3xl"
             >
             <span className="h-9 w-1.5 rounded-full bg-[#8b6a15] shadow-[0_2px_8px_rgba(139,106,21,0.45)]" />
             {title}

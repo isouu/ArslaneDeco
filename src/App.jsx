@@ -21,7 +21,6 @@ const AdminSectionPlaceholder = ({ section }) => (
     <p className="mt-2 text-sm text-[var(--muted-text)]">Cette section n’est pas encore disponible.</p>
   </div>
 )
-
 function App() {
   return (
     <>

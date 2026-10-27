@@ -10,19 +10,19 @@ const Footer = () => {
           <Logo inverse />
           <div>
             
-            <h3 className="text-lg font-semibold text-[var(--soft)]">Nous contacter</h3>
+            <h3 className="text-lg font-semibold text-white">Nous contacter</h3>
             <ul className="mt-4 space-y-4 text-sm text-gray-300">
               <li className="flex items-center gap-3">
                 <Phone size={16} className="text-[var(--soft)]" />
-                <span>+213 7 75 83 36 92</span>
+                <span className='text-white'>+213 7 75 83 36 92</span>
               </li>
               <li className="flex items-center gap-3">
                 <Mail size={16} className="text-[var(--soft)]" />
-                <span>arslane2335@gmail.com</span>
+                <span className='text-white'>arslane2335@gmail.com</span>
               </li>
               <li className="flex items-center gap-3">
                 <MapPin size={16} className="text-[var(--soft)]" />
-                <span>Annaba, Algérie</span>
+                <span className='text-white'>Annaba, Algérie</span>
               </li>
             </ul>
           </div>

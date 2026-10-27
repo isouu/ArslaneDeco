@@ -26,7 +26,7 @@ const Navbar = () => {
             onClick={() => setIsSidebarOpen((prev) => !prev)}
           />
 
-          <div className="hidden items-center gap-6 md:flex">
+          <div className="hidden items-center text-xl gap-6 md:flex">
             {navItems.map((item) => (
               <NavLink key={item.label} label={item.label} link={item.link} />
             ))}
