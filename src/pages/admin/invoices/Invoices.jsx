@@ -1,0 +1,516 @@
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
+import {
+  AlertTriangle,
+  CalendarDays,
+  CheckCircle2,
+  Clock,
+  Download,
+  FileText,
+  Phone,
+  Plus,
+  Search,
+  SearchX,
+  Trash2,
+} from 'lucide-react'
+import { apiFetch, clearAuthToken } from '@/lib/api'
+import downloadInvoicePdf from './PdfFacture'
+
+const formatAmount = (amount) =>
+  `${Number(amount || 0).toLocaleString('fr-FR', { maximumFractionDigits: 2 })} DA`
+
+const formatDate = (date) => new Date(date).toLocaleDateString('fr-FR')
+
+const getClient = (invoice) => invoice.clientSnapshot || invoice.client || {}
+const getClientName = (client) => `${client.firstName || ''} ${client.lastName || ''}`.trim()
+const getClientKey = (invoice) => {
+  const clientId = invoice.client?._id || invoice.client?.id
+  if (clientId) return String(clientId)
+  const client = getClient(invoice)
+  return `${getClientName(client).toLocaleLowerCase('fr')}|${String(client.phone || '')}`
+}
+const normalizeSearch = (value) => String(value || '').trim().toLocaleLowerCase('fr').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+
+const getDescription = (invoice) =>
+  (invoice.lineItems?.length
+    ? invoice.lineItems.map((item) => item.description)
+    : [invoice.description]
+  ).filter(Boolean).join(' · ')
+
+const getInvoiceDate = (invoice) => new Date(invoice.createdAt || 0)
+
+const FILTERS = [
+  { value: 'all', label: 'Tous', active: 'bg-[#0F172A] text-white border-[#0F172A]' },
+  { value: 'paid', label: 'Acquittées', active: 'bg-emerald-50 text-emerald-700 border-emerald-300' },
+  { value: 'unpaid', label: 'À régler', active: 'bg-amber-50 text-amber-700 border-amber-300' },
+]
+
+const label = 'text-[10px] font-semibold uppercase tracking-wider text-slate-500'
+
+const InvoiceSkeleton = () => (
+  <li className="animate-pulse overflow-hidden rounded-2xl border border-slate-300 bg-white shadow-md" aria-hidden="true">
+    <div className="space-y-4 p-5">
+      <div className="flex justify-between gap-3">
+        <div className="space-y-2">
+          <div className="h-2.5 w-14 rounded bg-slate-100" />
+          <div className="h-5 w-28 rounded bg-slate-200" />
+        </div>
+        <div className="h-6 w-20 rounded-full bg-slate-100" />
+      </div>
+      <div className="space-y-2">
+        <div className="h-2.5 w-16 rounded bg-slate-100" />
+        <div className="h-4 w-40 rounded bg-slate-200" />
+      </div>
+      <div className="h-20 rounded-xl bg-slate-100" />
+      <div className="grid grid-cols-2 gap-3">
+        <div className="h-8 rounded bg-slate-100" />
+        <div className="h-8 rounded bg-slate-100" />
+      </div>
+    </div>
+    <div className="flex items-center justify-between border-t border-slate-100 px-5 py-4">
+      <div className="h-7 w-28 rounded bg-slate-200" />
+      <div className="h-11 w-24 rounded-xl bg-slate-200" />
+    </div>
+  </li>
+)
+
+const StatusBadge = ({ paid }) =>
+  paid ? (
+    <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-emerald-700 ring-1 ring-inset ring-emerald-200">
+      <CheckCircle2 size={13} aria-hidden="true" />
+      Acquittée
+    </span>
+  ) : (
+    <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-amber-50 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-amber-700 ring-1 ring-inset ring-amber-200">
+      <Clock size={13} aria-hidden="true" />
+      À régler
+    </span>
+  )
+
+const Invoices = () => {
+  const [invoices, setInvoices] = useState([])
+  const [isLoading, setIsLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [search, setSearch] = useState('')
+  const [selectedClientKey, setSelectedClientKey] = useState('')
+  const [paymentFilter, setPaymentFilter] = useState('all')
+  const [updatingPaymentId, setUpdatingPaymentId] = useState('')
+  const [deletingInvoiceId, setDeletingInvoiceId] = useState('')
+  const [deleteError, setDeleteError] = useState('')
+  const navigate = useNavigate()
+
+  const loadInvoices = useCallback(async () => {
+    try {
+      const response = await apiFetch('/api/invoices', {}, { authenticated: true })
+      if (response.status === 401) {
+        clearAuthToken()
+        navigate('/login', { replace: true })
+        return
+      }
+      const result = await response.json()
+      if (!response.ok) throw new Error(result.message || 'Impossible de charger les factures.')
+      setInvoices(result.invoices)
+    } catch (requestError) {
+      setError(requestError.message || 'Impossible de joindre le serveur.')
+    } finally {
+      setIsLoading(false)
+    }
+  }, [navigate])
+
+  useEffect(() => {
+    let isActive = true
+    queueMicrotask(() => {
+      if (isActive) loadInvoices()
+    })
+    return () => {
+      isActive = false
+    }
+  }, [loadInvoices])
+
+  const retry = () => {
+    setError('')
+    setIsLoading(true)
+    loadInvoices()
+  }
+
+  const handleDownloadPdf = async (invoice) => {
+    try {
+      await downloadInvoicePdf(invoice)
+    } catch (downloadError) {
+      window.alert(downloadError.message || 'Impossible de générer le PDF.')
+    }
+  }
+
+  const updatePaymentStatus = async (invoiceId, paymentStatus) => {
+    setUpdatingPaymentId(invoiceId)
+    setError('')
+    try {
+      const response = await apiFetch(`/api/invoices/${invoiceId}/payment-status`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ paymentStatus }),
+      }, { authenticated: true })
+      if (response.status === 401) {
+        clearAuthToken()
+        navigate('/login', { replace: true })
+        return
+      }
+      const result = await response.json()
+      if (!response.ok) throw new Error(result.message || 'Impossible de modifier le statut du paiement.')
+      setInvoices((current) => current.map((invoice) => invoice._id === invoiceId ? result.invoice : invoice))
+      window.dispatchEvent(new Event('admin:invoice-payment-updated'))
+    } catch (requestError) {
+      setError(requestError.message || 'Impossible de modifier le statut du paiement.')
+    } finally {
+      setUpdatingPaymentId('')
+    }
+  }
+
+  const deleteInvoice = async (invoice) => {
+    const invoiceNumber = invoice.invoiceNumber || 'Sans numéro'
+    if (!window.confirm(`Supprimer définitivement la facture ${invoiceNumber} ? Cette action est irréversible.`)) return
+
+    setDeletingInvoiceId(invoice._id)
+    setDeleteError('')
+    try {
+      const response = await apiFetch(`/api/invoices/${invoice._id}`, {
+        method: 'DELETE',
+      }, { authenticated: true })
+      if (response.status === 401) {
+        clearAuthToken()
+        navigate('/login', { replace: true })
+        return
+      }
+      const result = await response.json()
+      if (!response.ok) throw new Error(result.message || 'Impossible de supprimer la facture.')
+      setInvoices((current) => current.filter((item) => item._id !== invoice._id))
+      window.dispatchEvent(new Event('admin:invoice-deleted'))
+    } catch (requestError) {
+      setDeleteError(requestError.message || 'Impossible de supprimer la facture.')
+    } finally {
+      setDeletingInvoiceId('')
+    }
+  }
+
+  const resetFilters = () => {
+    setSearch('')
+    setSelectedClientKey('')
+    setPaymentFilter('all')
+  }
+
+  const clientSuggestions = useMemo(() => {
+    const query = normalizeSearch(search)
+    if (!query || selectedClientKey) return []
+    const uniqueClients = new Map()
+    for (const invoice of invoices) {
+      const client = getClient(invoice)
+      const name = getClientName(client)
+      const key = getClientKey(invoice)
+      if (!name || uniqueClients.has(key)) continue
+      uniqueClients.set(key, { key, name })
+    }
+    return [...uniqueClients.values()]
+      .filter((client) => normalizeSearch(client.name).includes(query))
+      .sort((a, b) => a.name.localeCompare(b.name, 'fr'))
+      .slice(0, 3)
+  }, [invoices, search, selectedClientKey])
+
+  const visibleInvoices = useMemo(() => {
+    const query = normalizeSearch(search)
+    const filtered = invoices.filter((invoice) => {
+      const client = getClient(invoice)
+      const clientName = getClientName(client)
+      const matchesSearch = selectedClientKey
+        ? getClientKey(invoice) === selectedClientKey
+        : !query || [
+        invoice.invoiceNumber,
+        clientName,
+        client.phone,
+        getDescription(invoice),
+      ].some((value) => normalizeSearch(value).includes(query))
+      const matchesStatus = paymentFilter === 'all' || (invoice.paymentStatus || 'unpaid') === paymentFilter
+      return matchesSearch && matchesStatus
+    })
+
+    return [...filtered].sort((a, b) => getInvoiceDate(b) - getInvoiceDate(a))
+  }, [invoices, paymentFilter, search, selectedClientKey])
+
+  const unpaidTotal = invoices
+    .filter((invoice) => invoice.paymentStatus !== 'paid')
+    .reduce((sum, invoice) => sum + Number(invoice.amount || 0), 0)
+
+  const hasFilters = search.trim() !== '' || paymentFilter !== 'all'
+
+  return (
+    <div className="mx-auto max-w-6xl text-slate-900">
+      {/* Header */}
+      <header className="mb-6 flex flex-col gap-5 md:flex-row md:items-end md:justify-between">
+        <div>
+          <h1 className="text-3xl font-extrabold uppercase tracking-tight text-[#0F172A]">Factures</h1>
+          <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
+            <span className="rounded-full border border-slate-200 bg-white px-3 py-1.5 font-medium text-slate-600">
+              {invoices.length} facture{invoices.length > 1 ? 's' : ''}
+            </span>
+            <span className="inline-flex items-center gap-2 rounded-full bg-[#0F172A] px-3 py-1.5 font-semibold text-white">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-300">Reste à recouvrer</span>
+              {formatAmount(unpaidTotal)}
+            </span>
+          </div>
+        </div>
+
+        <Link
+          to="/admin/invoices/new"
+          className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#0F172A] px-5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[#C4992C] md:w-auto"
+        >
+          <Plus size={18} className="text-white" aria-hidden="true" />
+          Nouvelle facture
+        </Link>
+      </header>
+
+      {/* Search, filters, sort */}
+      <div className="mb-6 space-y-3">
+        <div className="relative">
+        <label className="relative block">
+          <span className="sr-only">Rechercher une facture</span>
+          <Search size={18} className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500" aria-hidden="true" />
+          <input
+            type="search"
+            autoComplete="off"
+            aria-autocomplete="list"
+            aria-expanded={Boolean(search.trim() && !selectedClientKey)}
+            value={search}
+            onChange={(event) => {
+              setSearch(event.target.value)
+              setSelectedClientKey('')
+            }}
+            placeholder="Rechercher par N° facture, client, prestation..."
+            className="h-12 w-full rounded-2xl border border-slate-200 bg-white pl-11 pr-4 text-sm shadow-sm placeholder:text-slate-400 focus:border-[#0F172A] focus:outline-none focus:ring-2 focus:ring-slate-200"
+          />
+        </label>
+        {search.trim() && !selectedClientKey && (
+          <div className="absolute inset-x-0 top-full z-20 mt-2 overflow-hidden rounded-2xl border border-[#E7DFD2] bg-white shadow-xl shadow-slate-900/10">
+            {clientSuggestions.length ? (
+              <ul role="listbox" aria-label="Suggestions de clients" className="p-1.5">
+                {clientSuggestions.map((client) => (
+                  <li key={client.key}>
+                    <button
+                      type="button"
+                      role="option"
+                      aria-selected="false"
+                      onClick={() => {
+                        setSearch(client.name)
+                        setSelectedClientKey(client.key)
+                      }}
+                      className="w-full rounded-xl px-3.5 py-3 text-left text-sm font-semibold text-[#33271C] transition-colors hover:bg-[#F7F1E8] focus-visible:bg-[#F7F1E8] focus-visible:outline-none"
+                    >
+                      {client.name}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="px-4 py-3 text-sm text-slate-500">Aucun client trouvé</p>
+            )}
+          </div>
+        )}
+        </div>
+
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div role="group" aria-label="Filtrer par paiement" className="flex gap-2 overflow-x-auto pb-1 sm:pb-0">
+            {FILTERS.map((filter) => {
+              const isActive = paymentFilter === filter.value
+              return (
+                <button
+                  key={filter.value}
+                  type="button"
+                  aria-pressed={isActive}
+                  onClick={() => setPaymentFilter(filter.value)}
+                  className={`h-10 shrink-0 rounded-full border px-4 text-[11px] font-bold uppercase tracking-wider transition-colors ${
+                    isActive ? filter.active : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                  }`}
+                >
+                  {filter.label}
+                </button>
+              )
+            })}
+          </div>
+
+        </div>
+      </div>
+
+      {/* Loading */}
+      {isLoading && (
+        <ul role="status" aria-label="Chargement des factures" className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+          <InvoiceSkeleton />
+          <InvoiceSkeleton />
+          <InvoiceSkeleton />
+        </ul>
+      )}
+
+      {/* Network error */}
+      {!isLoading && error && (
+        <div role="alert" className="flex flex-col items-center rounded-2xl border border-red-200 bg-white px-6 py-12 text-center">
+          <span className="flex h-12 w-12 items-center justify-center rounded-full bg-red-50 text-red-600">
+            <AlertTriangle size={22} aria-hidden="true" />
+          </span>
+          <p className="mt-4 font-semibold text-[#0F172A]">Impossible de charger les factures</p>
+          <p className="mt-1 max-w-sm text-sm text-slate-500">{error}</p>
+          <button type="button" onClick={retry} className="mt-5 h-11 rounded-xl bg-[#0F172A] px-5 text-sm font-semibold text-white hover:bg-slate-800">
+            Réessayer
+          </button>
+        </div>
+      )}
+
+      {/* Empty list */}
+      {!isLoading && !error && invoices.length === 0 && (
+        <div className="flex flex-col items-center rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-12 text-center">
+          <span className="flex h-12 w-12 items-center justify-center rounded-full bg-slate-100 text-slate-500">
+            <FileText size={22} aria-hidden="true" />
+          </span>
+          <p className="mt-4 font-semibold text-[#0F172A]">Aucune facture pour le moment</p>
+          <p className="mt-1 text-sm text-slate-500">Créez votre première facture pour la retrouver ici.</p>
+          <Link to="/admin/invoices/new" className="mt-5 inline-flex h-11 items-center gap-2 rounded-xl bg-[#0F172A] px-5 text-sm font-semibold text-white hover:bg-slate-800">
+            <Plus size={16} className="text-white" aria-hidden="true" />
+            Nouvelle facture
+          </Link>
+        </div>
+      )}
+
+      {/* No search result */}
+      {!isLoading && !error && invoices.length > 0 && visibleInvoices.length === 0 && (
+        <div className="flex flex-col items-center rounded-2xl border border-slate-200 bg-white px-6 py-12 text-center">
+          <span className="flex h-12 w-12 items-center justify-center rounded-full bg-slate-100 text-slate-500">
+            <SearchX size={22} aria-hidden="true" />
+          </span>
+          <p className="mt-4 font-semibold text-[#0F172A]">Aucun résultat</p>
+          <p className="mt-1 text-sm text-slate-500">Aucune facture ne correspond à votre recherche.</p>
+          {hasFilters && (
+            <button type="button" onClick={resetFilters} className="mt-5 h-11 rounded-xl border border-slate-300 px-5 text-sm font-semibold text-slate-700 hover:bg-slate-50">
+              Effacer la recherche
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* Invoice cards */}
+      {!isLoading && !error && deleteError && (
+        <div role="alert" className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+          {deleteError}
+        </div>
+      )}
+      {!isLoading && !error && visibleInvoices.length > 0 && (
+        <ul className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+          {visibleInvoices.map((invoice) => {
+            const client = getClient(invoice)
+            const isPaid = invoice.paymentStatus === 'paid'
+            return (
+              <li key={invoice._id} className="flex flex-col overflow-hidden rounded-2xl border border-slate-300 bg-white shadow-md transition-shadow hover:shadow-lg">
+                <div className="flex-1 space-y-4 p-4 sm:p-5">
+                  {/* Number + status */}
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className={label}>Facture</p>
+                      <h2 className="mt-0.5 break-words text-lg font-bold tracking-tight text-[#0F172A]">
+                        <Link to={`/admin/invoices/${invoice._id}`} className="hover:underline">
+                          {invoice.invoiceNumber || 'Sans numéro'}
+                        </Link>
+                      </h2>
+                    </div>
+                    <div className="flex flex-col items-end gap-2">
+                      <StatusBadge paid={isPaid} />
+                      <label className="sr-only" htmlFor={`payment-status-${invoice._id}`}>Statut du paiement</label>
+                      <select
+                        id={`payment-status-${invoice._id}`}
+                        value={invoice.paymentStatus || 'unpaid'}
+                        disabled={updatingPaymentId === invoice._id}
+                        onChange={(event) => updatePaymentStatus(invoice._id, event.target.value)}
+                        className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] font-semibold text-slate-700 disabled:cursor-wait disabled:opacity-60"
+                      >
+                        <option value="unpaid">Non payée</option>
+                        <option value="paid">Payée</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  {/* Client */}
+                  <div className="min-w-0">
+                    <p className={label}>Facturé à</p>
+                    <p className="mt-0.5 break-words text-sm font-semibold text-slate-900">
+                      {client.firstName} {client.lastName}
+                    </p>
+                    {client.phone && (
+                      <p className="mt-0.5 flex items-center gap-1.5 text-xs text-slate-500">
+                        <Phone size={12} aria-hidden="true" />
+                        {client.phone}
+                      </p>
+                    )}
+                  </div>
+
+                  {/* Work description */}
+                  <div className="rounded-xl bg-slate-50 px-3.5 py-3 ring-1 ring-inset ring-slate-100">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className={label}>Description des travaux</p>
+                    </div>
+                    <p className="mt-1.5 line-clamp-3 whitespace-pre-wrap break-words text-sm text-gray-700">
+                      {getDescription(invoice) || '—'}
+                    </p>
+                  </div>
+
+                  {/* Dates */}
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="flex items-start gap-2">
+                      <CalendarDays size={16} className="mt-0.5 shrink-0 text-slate-400" aria-hidden="true" />
+                      <div>
+                        <p className={label}>Émission</p>
+                        <p className="mt-0.5 text-sm font-medium text-slate-900">{formatDate(invoice.issueDate || invoice.createdAt)}</p>
+                      </div>
+                    </div>
+                    <div className="flex items-start gap-2">
+                      <CalendarDays size={16} className="mt-0.5 shrink-0 text-slate-400" aria-hidden="true" />
+                      <div>
+                        <p className={label}>Échéance</p>
+                        <p className="mt-0.5 text-sm font-medium text-slate-900">{invoice.dueDate ? formatDate(invoice.dueDate) : '—'}</p>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Footer */}
+                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 px-4 py-4 sm:px-5">
+                  <div className="min-w-0">
+                    <p className={label}>Total net TTC</p>
+                    <p className="truncate text-2xl font-extrabold tabular-nums tracking-tight text-[#0F172A]">
+                      {formatAmount(invoice.amount)}
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handleDownloadPdf(invoice)}
+                      className="inline-flex h-11 min-w-[88px] items-center justify-center gap-2 rounded-xl bg-[#0F172A] px-4 text-sm font-semibold text-white hover:bg-slate-800"
+                    >
+                      <Download size={16} aria-hidden="true" />
+                      Télécharger
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => deleteInvoice(invoice)}
+                      disabled={deletingInvoiceId === invoice._id}
+                      aria-label={`Supprimer la facture ${invoice.invoiceNumber || 'sans numéro'}`}
+                      title="Supprimer la facture"
+                      className="inline-flex size-11 items-center justify-center rounded-xl border border-red-200 text-red-700 transition-colors hover:bg-red-50 disabled:cursor-wait disabled:opacity-50"
+                    >
+                      <Trash2 size={17} aria-hidden="true" />
+                    </button>
+                  </div>
+                </div>
+              </li>
+            )
+          })}
+        </ul>
+      )}
+    </div>
+  )
+}
+
+export default Invoices

@@ -1,0 +1,75 @@
+{
+  "ratesDAperSqm": {
+    "preparation-murs": 550,
+    "stico": 2500,
+    "khayal": 1200,
+    "sable": 1000,
+    "cita": 1200,
+    "epoxy-industriel": 5500,
+    "epoxy-marbre": 7000,
+    "beton-cire": 2500
+  },
+  "estimateLimits": {
+    "surfaceSqmMin": 0,
+    "surfaceSqmMax": 10000,
+    "roomCountMin": 1,
+    "roomCountMax": 100
+  },
+  "propertyTypes": [
+    { "value": "villa", "label": "Villa" },
+    { "value": "appartement", "label": "Appartement" },
+    { "value": "local-commercial", "label": "Local commercial" },
+    { "value": "bureau", "label": "Bureau" }
+  ],
+  "categories": [
+    {
+      "id": "interior-walls",
+      "label": "Décoration intérieure",
+      "description": "Peinture et finitions décoratives pour vos pièces.",
+      "icon": "PaintRoller",
+      "imageServiceId": "peinture-murs",
+      "finishes": [
+        { "serviceId": "peinture-plafonds", "name": "Peinture des plafonds", "technicalName": "Peinture des plafonds", "presentation": "checkbox" },
+        { "serviceId": "preparation-murs", "name": "Préparation des murs", "technicalName": "Préparation des murs", "description": "Fixateur aqueux + enduit + ponçage + fixateur aqueux.", "presentation": "checkbox" },
+        { "serviceId": "satine", "name": "Satiné", "displayName": "Finition satinée", "technicalName": "Satiné", "description": "Une finition douce avec un léger effet brillant.", "image": "" }
+      ]
+    },
+    {
+      "id": "exterior-walls",
+      "label": "Décoration extérieure",
+      "description": "Revêtements et préparation pour vos façades.",
+      "icon": "Building2",
+      "imageServiceId": "monocouche",
+      "finishes": [
+        { "serviceId": "monocouche", "name": "Mono-couche", "displayName": "Finition façade protectrice", "technicalName": "Mono-couche" },
+        { "serviceId": "griffer", "name": "Griffer", "displayName": "Relief texturé de façade", "technicalName": "Griffer" }
+      ]
+    },
+    {
+      "id": "ceilings",
+      "label": "Décoration intérieure +",
+      "description": "Finitions décoratives pour personnaliser vos murs et vos pièces.",
+      "icon": "PanelsTopLeft",
+      "imageServiceId": "stico",
+      "finishes": [
+        { "serviceId": "stico", "name": "Stucco", "displayName": "Finition décorative lisse", "technicalName": "Stucco", "description": "Un effet décoratif élégant pour donner du caractère à vos murs.", "image": "" },
+        { "serviceId": "travertino", "name": "Travertino", "displayName": "Effet pierre naturelle", "technicalName": "Travertino", "description": "Un aspect pierre naturelle pour un style raffiné.", "image": "" },
+        { "serviceId": "seta", "name": "Seta", "displayName": "Reflets soyeux", "technicalName": "Seta", "description": "Un effet soyeux et lumineux.", "image": "" },
+        { "serviceId": "sable", "name": "Sablé", "displayName": "Texture minérale douce", "technicalName": "Sablé", "description": "Une finition texturée avec un aspect sablé.", "image": "" },
+        { "serviceId": "moulure", "name": "Moulures", "displayName": "Relief décoratif mural", "technicalName": "Moulure", "description": "Des détails décoratifs pour habiller vos murs.", "image": "" }
+      ]
+    },
+    {
+      "id": "floors",
+      "label": "Décoration des sols",
+      "description": "Résine et finitions minérales pour vos sols.",
+      "icon": "Layers3",
+      "imageServiceId": "epoxy-industriel",
+      "finishes": [
+        { "serviceId": "epoxy-industriel", "name": "Époxy industriel simple", "displayName": "Fourniture", "technicalName": "Époxy industriel simple" },
+        { "serviceId": "epoxy-marbre", "name": "Époxy résine marbre", "displayName": "Fourniture et pose", "technicalName": "Époxy résine marbre" },
+        { "serviceId": "beton-cire", "name": "Béton ciré", "displayName": "Finition minérale sans joints", "technicalName": "Béton ciré" }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,210 @@
+@import url('https://fonts.googleapis.com/css2?family=Bodoni+Moda:opsz,wght@6..96,400;6..96,500;6..96,600;6..96,700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,600;0,700;1,400&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Montserrat:wght@300;400;500;600;700;800;900&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+@import "@fontsource-variable/geist";
+
+@custom-variant dark (&:is(.dark *));
+
+:root {
+  /* Typographie & Polices */
+  --font-heading: 'Playfair Display', Georgia, serif;
+  --font-body: 'Montserrat', sans-serif;
+  
+  font-family: var(--font-body);
+
+  /* Couleurs de base & Luxe (Palette Minimaliste Noire, Taupe & Or) */
+
+  --bg: #F8F7F4;                  /* Blanc lin très doux */
+  --bg-deep: #111111;             /* Noir onyx profond */
+  --soft: #D4CBC5;                /* Taupe clair / Lin grisé */
+  --moss: #C5A059;                /* Remplacé par l'Or Chaud */
+  --primary: #1A1A1A;             /* Noir charbon profond */
+  --text: #1C1C1C;                /* Texte sombre élégant */
+  
+  /* Accents Or Satiné & Laiton Brossé */
+  --gold-primary: #C4992C;
+  --gold-hover: #D4AF37;
+  --gold-soft: #E6D5B8;
+  --gold-gradient: linear-gradient(135deg, #BF953F 0%, #FCF6BA 25%, #B38728 50%, #FBF5B7 75%, #AA771C 100%);
+
+  /* Boutons d'appel à l'action (CTA) dorés */
+  --cta: var(--gold-primary);
+  --cta-hover: var(--gold-hover);
+  --cta-foreground: #111111;
+
+  --muted-text: #737373;
+  --surface-border: #E5E2DE;
+
+  /* Système Shadcn / Tailwind Tokens */
+  --background: var(--bg);
+  --foreground: var(--text);
+  --card: #FFFFFF;
+  --card-foreground: var(--text);
+  --popover: #FFFFFF;
+  --popover-foreground: var(--text);
+  --primary-foreground: #FFFFFF;
+  --secondary: #EFECE6;
+  --secondary-foreground: var(--primary);
+  --muted: #EFECE6;
+  --muted-foreground: var(--muted-text);
+  --accent: var(--gold-primary);
+  --accent-foreground: #FFFFFF;
+  --destructive: oklch(0.577 0.245 27.325);
+  --border: var(--surface-border);
+  --input: var(--surface-border);
+  --ring: var(--gold-primary);
+  --radius: 0.375rem;
+
+  /* Ombres luxueuses */
+  --shadow-luxury: 0 20px 40px -15px rgba(17, 17, 17, 0.12);
+  --shadow-gold: 0 10px 30px -5px rgba(197, 160, 89, 0.25);
+}
+
+html,
+body,
+#root {
+  font-family: var(--font-body);
+  margin: 0;
+  padding: 0;
+  background-color: var(--background);
+  color: var(--foreground);
+}
+
+.admin-font,
+.admin-font * {
+  font-family: var(--font-body);
+}
+
+@keyframes fadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(50px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-fadeUp {
+  animation: fadeUp 0.9s ease-out forwards;
+}
+
+/* Classe utilitaire pour le texte or métallique */
+.gold-gradient-text {
+  background: var(--gold-gradient);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  display: inline-block;
+}
+
+@theme inline {
+  --color-gold-500: var(--gold-primary);
+  --color-gold-600: var(--gold-hover);
+  --color-charcoal-950: var(--bg-deep);
+  --color-charcoal-900: var(--primary);
+  
+  --color-blue-50: #EFECE6;
+  --color-blue-800: #8C827A;
+  --color-blue-950: var(--primary);
+  /* Neutralisation totale des anciennes classes de vert */
+  --color-green-100: #EFECE6;
+  --color-green-700: #8C827A;
+  --color-green-800: var(--primary);
+  --color-gray-50: var(--bg);
+  --color-gray-100: #EFECE6;
+  --color-gray-200: #E5E2DE;
+  --color-gray-300: var(--soft);
+  --color-gray-400: #8C827A;
+  --color-gray-500: #737373;
+  --color-gray-600: var(--muted-text);
+  --color-gray-700: #404040;
+  --color-gray-800: #262626;
+  --color-gray-900: var(--text);
+  --color-gray-950: var(--primary);
+  --color-slate-200: #E5E2DE;
+
+  --font-heading: 'Playfair Display', Georgia, serif;
+  --font-sans: 'Montserrat', sans-serif;
+  --font-estimator: 'Inter', sans-serif;
+
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --color-foreground: var(--foreground);
+  --color-background: var(--background);
+
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+.dark {
+  --background: #111111;
+  --foreground: #F5F5F5;
+  --card: #1A1A1A;
+  --card-foreground: #F5F5F5;
+  --popover: #1A1A1A;
+  --popover-foreground: #F5F5F5;
+  --primary: #C5A059;
+  --primary-foreground: #111111;
+  --secondary: #262626;
+  --secondary-foreground: #F5F5F5;
+  --muted: #222222;
+  --muted-foreground: #A3A3A3;
+  --accent: #C5A059;
+  --accent-foreground: #111111;
+  --destructive: oklch(0.704 0.191 22.216);
+  --border: rgba(197, 160, 89, 0.15);
+  --input: rgba(197, 160, 89, 0.2);
+  --ring: #C5A059;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+  html {
+    @apply font-sans;
+  }
+  h1, h2, h3, h4, .font-heading {
+    font-family: var(--font-heading);
+  }
+}
+
+@keyframes shine {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(200%);
+  }
+}
+
+.animate-shine {
+  animation: shine 2.5s ease-in-out infinite;
+}
