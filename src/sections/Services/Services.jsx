@@ -5,9 +5,7 @@ const Services = () => (
   <section id="services" className="bg-white px-6 py-20">
     <div className="mx-auto max-w-7xl">
       <header className="mb-14 text-center">
-        <p className="mb-3 font-semibold uppercase tracking-[0.2em] text-[var(--moss)]">
-          Nos prestations
-        </p>
+        <p className="mb-3 font-semibold tracking-[0.2em] text-[#8b6a15]">Nos prestations</p>
         <h2 className="text-3xl font-bold tracking-wide text-[#3B2D0E] md:text-4xl">
           Des finitions pour chaque espace
         </h2>

@@ -8,14 +8,19 @@ import interSemiBoldUrl from './fonts/Inter-SemiBold.ttf?url'
 import interBoldUrl from './fonts/Inter-Bold.ttf?url'
 import businessInfo from './businessInfo'
 
+/*
+  Palette : #001B48 · #02457A · #018ABE · #97CADB · #D6E8EE
+*/
 const PAGE = { width: 210, left: 15, right: 195, bottom: 273 }
 const COLORS = {
-  black: [17, 17, 17],
-  gray: [105, 105, 105],
-  lightGray: [232, 232, 232],
-  headerGray: [245, 245, 245],
+  black: [0, 27, 72], // #001B48 : textes et titres
+  gray: [2, 69, 122], // #02457A : textes secondaires
+  lightGray: [151, 202, 219], // #97CADB : lignes
+  headerGray: [214, 232, 238], // #D6E8EE
   white: [255, 255, 255],
-  gold: [196, 153, 44],
+  accent: [1, 138, 190], // #018ABE : ligne du total
+  navy: [0, 27, 72], // #001B48 : en-tête du tableau
+  rowTint: [244, 249, 251], // lignes alternées
 }
 
 const finiteNumber = (value, fallback = 0) => {
@@ -90,17 +95,17 @@ const getClientCode = (invoice, client) => {
 
 const renderIconContents = (Icon) => renderToStaticMarkup(createElement(Icon, {
   size: 28,
-  color: '#111111',
+  color: '#001B48',
   strokeWidth: 2,
   'aria-hidden': true,
 })).replace(/^<svg[^>]*>/, '').replace(/<\/svg>$/, '')
-  .replace(/stroke="currentColor"/g, 'stroke="#111111"')
-  .replace(/color="#111111"/g, 'color="#111111"')
+  .replace(/stroke="currentColor"/g, 'stroke="#001B48"')
+  .replace(/color="#001B48"/g, 'color="#001B48"')
 
 const createBrandLogoSvg = () => {
   const roller = renderIconContents(PaintRoller)
   const brush = renderIconContents(Paintbrush)
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="260" height="56" viewBox="0 0 260 56" fill="none"><g transform="translate(0 4)" color="#111111" stroke="#111111" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${roller}</g><text x="36" y="23" fill="#111111" stroke="none" font-family="Bodoni Moda, Georgia, serif" font-size="20" font-weight="700" letter-spacing="0.5">Arslane<tspan fill="#111111">Decor</tspan></text><g transform="translate(203 3) scale(.7)" color="#111111" stroke="#111111" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${brush}</g><text x="36" y="46" fill="#555555" stroke="none" font-family="Arial, sans-serif" font-size="9" font-weight="600" letter-spacing="1.1">PEINTURE &amp; ART MURAL</text></svg>`
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="260" height="56" viewBox="0 0 260 56" fill="none"><g transform="translate(0 4)" color="#001B48" stroke="#001B48" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${roller}</g><text x="36" y="23" fill="#001B48" stroke="none" font-family="Bodoni Moda, Georgia, serif" font-size="20" font-weight="700" letter-spacing="0.5">Arslane<tspan fill="#018ABE">Decor</tspan></text><g transform="translate(203 3) scale(.7)" color="#001B48" stroke="#001B48" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${brush}</g><text x="36" y="46" fill="#02457A" stroke="none" font-family="Arial, sans-serif" font-size="9" font-weight="600" letter-spacing="1.1">PEINTURE &amp; ART MURAL</text></svg>`
 }
 
 const loadSvgAsPng = (svg) => new Promise((resolve, reject) => {
@@ -281,7 +286,7 @@ const downloadInvoicePdf = async (invoice) => {
 
   autoTable(document, {
     startY: tableStartY,
-    head: [['QTÉ (m²)', 'DESCRIPTION', 'PRIX UNITAIRE', 'MONTANT']],
+    head: [['QTÉ', 'DESCRIPTION', 'PRIX UNITAIRE', 'MONTANT']],
     body,
     theme: 'plain',
     tableWidth: PAGE.right - PAGE.left,
@@ -300,13 +305,13 @@ const downloadInvoicePdf = async (invoice) => {
       minCellHeight: 9,
     },
     headStyles: {
-      fillColor: COLORS.white,
-      textColor: COLORS.black,
+      fillColor: COLORS.navy,
+      textColor: COLORS.white,
       fontStyle: 'bold',
-      lineColor: COLORS.black,
-      lineWidth: { top: 0.35, bottom: 0.35 },
+      lineWidth: 0,
       minCellHeight: 10,
     },
+    alternateRowStyles: { fillColor: COLORS.rowTint },
     columnStyles: {
       0: { cellWidth: 18, halign: 'center', font: 'Inter', fontStyle: 'normal' },
       1: { cellWidth: 86, halign: 'left' },
@@ -342,7 +347,7 @@ const downloadInvoicePdf = async (invoice) => {
     document.text(value, totalsValueX, y, { align: 'right' })
   })
   const totalY = totalsY + totalsRows.length * 6 + 4
-  document.setDrawColor(...COLORS.gold)
+  document.setDrawColor(...COLORS.accent)
   document.setLineWidth(0.45)
   document.line(totalsLabelX, totalY - 5, PAGE.right, totalY - 5)
   document.setFont('Inter', 'bold')
@@ -380,7 +385,7 @@ const downloadInvoicePdf = async (invoice) => {
     document.setTextColor(...COLORS.black)
     document.text('Merci', PAGE.left, footerTop + 8)
     if (typeof businessInfo.paymentTerms === 'string' && businessInfo.paymentTerms.trim()) {
-      document.setDrawColor(...COLORS.black)
+      document.setDrawColor(...COLORS.accent)
       document.setLineWidth(0.35)
       document.line(68, footerTop - 1, 68, footerTop + 12)
       drawLabel('Conditions de paiement', 74, footerTop + 2)

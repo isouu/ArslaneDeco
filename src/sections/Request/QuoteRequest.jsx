@@ -8,7 +8,6 @@ import QuoteRequestSuccess from '@/components/default/QuoteRequestSuccess'
 import { apiFetch } from '@/lib/api'
 import {
   estimatorCategories,
-  estimateLimits,
   getEstimateLines,
   isValidEstimateMeasurement,
   propertyTypes,
@@ -18,10 +17,12 @@ import ProjectDetails from './ProjectDetails'
 import RequestSummary from './RequestSummary'
 import RoomPlanning from './RoomPlanning'
 import { createQuoteRequestPayload } from './quoteRequestPayload'
+import { withAutoNames } from './roomPlanningUtils'
 
 const steps = [
   { title: 'Vos coordonnées', shortTitle: 'Coordonnées' },
-  { title: 'Zones et quantités', shortTitle: 'Zones' },
+  { title: 'Vos pièces', shortTitle: 'Pièces' },
+  { title: 'Zones à rénover', shortTitle: 'Zones' },
   { title: 'Finitions', shortTitle: 'Finitions' },
   { title: 'Récapitulatif', shortTitle: 'Récapitulatif' },
 ]
@@ -46,9 +47,8 @@ const QuoteRequest = () => {
   const [values, setValues] = useState(initialValues)
   const [areas, setAreas] = useState({})
   const [measurementMode, setMeasurementMode] = useState('')
-  const [rooms, setRooms] = useState([{ id: 'room-1', type: 'chambre', name: '', surfaceSqm: '', services: [] }])
+  const [rooms, setRooms] = useState([{ id: 'room-1', type: 'chambre', name: 'Chambre 1', surfaceSqm: '' }])
   const [roomCounts, setRoomCounts] = useState({ chambre: '', salon: '', cuisine: '', 'salle-de-bain': '', autre: '', otherType: '' })
-  const [requestedServices, setRequestedServices] = useState([])
   const [preferredAvailability, setPreferredAvailability] = useState('')
   const [currentStep, setCurrentStep] = useState(1)
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -76,49 +76,52 @@ const QuoteRequest = () => {
   }), [values, measurementMode])
   const isContactValid = !Object.values(contactErrors).some(Boolean)
 
-  const projectErrors = useMemo(() => {
-    const selectedCategories = estimatorCategories.filter(({ id }) => areas[id])
-    const quantityErrors = {}
+  // Total des surfaces des pièces (utilisé pour les catégories choisies à l'étape 3)
+  const roomTotals = useMemo(() => {
+    const missing = rooms.some((room) => (
+      room.surfaceSqm === '' || room.surfaceSqm == null || !isValidEstimateMeasurement('sqm', room.surfaceSqm)
+    ))
+    const total = rooms.reduce((sum, room) => sum + (Number(room.surfaceSqm) || 0), 0)
+    return { count: rooms.length, surface: missing ? '' : Math.round(total * 100) / 100 }
+  }, [rooms])
 
-    selectedCategories.forEach((category) => {
-      const area = areas[category.id]
-      const hasSurface = area.surfaceSqm !== '' && area.surfaceSqm != null
-      const hasRoomCount = area.roomCount !== '' && area.roomCount != null
-      const surfaceValid = !hasSurface || isValidEstimateMeasurement('sqm', area.surfaceSqm)
-      const roomCountValid = !hasRoomCount || isValidEstimateMeasurement('rooms', area.roomCount)
-      if ((!hasSurface && !hasRoomCount) || !surfaceValid || !roomCountValid) {
-        quantityErrors[category.id] = !surfaceValid
-          ? `Indiquez une surface supérieure à 0 et inférieure ou égale à ${estimateLimits.surfaceSqmMax} m².`
-          : !roomCountValid
-            ? `Indiquez un nombre entier entre ${estimateLimits.roomCountMin} et ${estimateLimits.roomCountMax} pièces.`
-            : 'Indiquez une surface en m², un nombre de pièces, ou les deux.'
-      }
+  const areaQuantities = useMemo(() => (
+    measurementMode === 'known'
+      ? { measurementType: 'sqm', surfaceSqm: roomTotals.surface, roomCount: roomTotals.count }
+      : { measurementType: 'rooms', surfaceSqm: '', roomCount: '' }
+  ), [measurementMode, roomTotals])
+
+  // Si le client revient modifier ses pièces, les catégories déjà choisies se mettent à jour.
+  useEffect(() => {
+    setAreas((current) => {
+      let changed = false
+      const next = {}
+      Object.entries(current).forEach(([id, area]) => {
+        const same = area.measurementType === areaQuantities.measurementType &&
+          area.surfaceSqm === areaQuantities.surfaceSqm &&
+          area.roomCount === areaQuantities.roomCount
+        if (!same) changed = true
+        next[id] = same ? area : { ...area, ...areaQuantities }
+      })
+      return changed ? next : current
     })
+  }, [areaQuantities])
 
-    return {
-      propertyType: propertyTypes.some((item) => item.value === values.propertyType)
-        ? ''
-        : 'Choisissez le type de bien.',
-      categories: selectedCategories.length > 0
-        ? ''
-        : 'Sélectionnez au moins une zone à rénover.',
-      quantities: quantityErrors,
-    }
-  }, [areas, values.propertyType])
   const knownRoomsValid = rooms.length > 0 && rooms.every((room) => (
-    room.name.trim() &&
-    (room.surfaceSqm === '' || room.surfaceSqm == null || isValidEstimateMeasurement('sqm', room.surfaceSqm)) &&
-    room.services.length > 0
+    room.surfaceSqm === '' || room.surfaceSqm == null || isValidEstimateMeasurement('sqm', room.surfaceSqm)
   ))
   const hasRoomCounts = Object.entries(roomCounts).some(([key, count]) => key !== 'otherType' && Number(count) > 0)
   const otherRoomTypeValid = Number(roomCounts.autre) <= 0 || Boolean(roomCounts.otherType?.trim())
-  const unknownRoomsValid = hasRoomCounts && otherRoomTypeValid && requestedServices.length > 0
-  const isEstimateValid = measurementMode === 'known'
-    ? !projectErrors.propertyType && !projectErrors.categories && Object.keys(projectErrors.quantities).length === 0 && knownRoomsValid
-    : Boolean(measurementMode) && propertyTypes.some((item) => item.value === values.propertyType) && (
-      measurementMode === 'unknown' ? unknownRoomsValid
-        : Boolean(values.address.trim() && preferredAvailability.trim() && requestedServices.length)
-    )
+  const unknownRoomsValid = hasRoomCounts && otherRoomTypeValid
+  const isPropertyTypeValid = propertyTypes.some((item) => item.value === values.propertyType)
+  const isEstimateValid = Boolean(measurementMode) && isPropertyTypeValid && (
+    measurementMode === 'known' ? knownRoomsValid
+      : measurementMode === 'unknown' ? unknownRoomsValid
+        : Boolean(values.address.trim() && preferredAvailability.trim())
+  )
+  const selectedCategoryCount = estimatorCategories.filter(({ id }) => areas[id]).length
+  const categoriesError = selectedCategoryCount > 0 ? '' : 'Sélectionnez au moins une zone à rénover.'
+  const areCategoriesValid = !categoriesError
   const finishErrors = estimatorCategories.reduce((errors, category) => {
     if (!areas[category.id]) return errors
     const selectedFinishIds = areas[category.id].finishIds || []
@@ -165,9 +168,7 @@ const QuoteRequest = () => {
         ...current,
         [categoryId]: {
           finishIds: [],
-          measurementType: 'sqm',
-          surfaceSqm: '',
-          roomCount: '',
+          ...areaQuantities,
         },
       }
     })
@@ -181,61 +182,18 @@ const QuoteRequest = () => {
   }
 
   const updateRooms = (nextRooms) => {
-    setRooms(nextRooms)
-    const totals = { murs: 0, plafond: 0, sol: 0 }
-    const counts = { murs: 0, plafond: 0, sol: 0 }
-    const missingSurface = { murs: false, plafond: false, sol: false }
-    nextRooms.forEach((room) => {
-      room.services.forEach((service) => {
-        if (room.surfaceSqm === '' || room.surfaceSqm == null) missingSurface[service] = true
-        else if (isValidEstimateMeasurement('sqm', room.surfaceSqm)) totals[service] += Number(room.surfaceSqm)
-        else missingSurface[service] = true
-        counts[service] += 1
-      })
-    })
-    const categories = { murs: 'interior-walls', plafond: 'ceilings', sol: 'floors' }
-    setAreas((current) => {
-      const next = { ...current }
-      Object.entries(categories).forEach(([service, categoryId]) => {
-        if (counts[service]) next[categoryId] = {
-          ...(current[categoryId] || { finishIds: [] }),
-          measurementType: 'sqm',
-          surfaceSqm: missingSurface[service] ? '' : Math.round(totals[service] * 100) / 100,
-          roomCount: counts[service],
-        }
-        else delete next[categoryId]
-      })
-      return next
-    })
-  }
-
-  const updateRequestedServices = (nextServices) => {
-    setRequestedServices(nextServices)
-    const categories = { murs: 'interior-walls', plafond: 'ceilings', sol: 'floors' }
-    setAreas((current) => {
-      const next = { ...current }
-      Object.entries(categories).forEach(([service, categoryId]) => {
-        if (nextServices.includes(service)) next[categoryId] = {
-          ...(current[categoryId] || {}),
-          finishIds: current[categoryId]?.finishIds || [],
-          measurementType: 'rooms',
-          surfaceSqm: '',
-          roomCount: '',
-        }
-        else delete next[categoryId]
-      })
-      return next
-    })
+    setRooms(withAutoNames(nextRooms))
   }
 
   const handleNext = () => {
     setAttemptedNext(true)
     if (currentStep === 1 && !isContactValid) return
     if (currentStep === 2 && !isEstimateValid) return
-    if (currentStep === 3 && !areFinishesValid) return
+    if (currentStep === 3 && !areCategoriesValid) return
+    if (currentStep === 4 && !areFinishesValid) return
     setError('')
     setAttemptedNext(false)
-    setCurrentStep((step) => Math.min(4, step + 1))
+    setCurrentStep((step) => Math.min(5, step + 1))
   }
 
   const handleBack = () => {
@@ -267,7 +225,7 @@ const QuoteRequest = () => {
 
     if (nextInput) {
       nextInput.focus()
-    } else if (currentStep < 4) {
+    } else if (currentStep < 5) {
       handleNext()
     }
   }
@@ -275,7 +233,7 @@ const QuoteRequest = () => {
   const handleSubmit = async (event) => {
     event.preventDefault()
     if (submissionLockRef.current) return
-    if (currentStep < 4) {
+    if (currentStep < 5) {
       handleNext()
       return
     }
@@ -286,10 +244,10 @@ const QuoteRequest = () => {
       setCurrentStep(1)
       return
     }
-    if (!isEstimateValid || !areFinishesValid) {
-      setError('Vérifiez le type de bien, les zones, les quantités et les finitions avant l’envoi.')
+    if (!isEstimateValid || !areCategoriesValid || !areFinishesValid) {
+      setError('Vérifiez le type de bien, les pièces, les zones et les finitions avant l’envoi.')
       setAttemptedNext(true)
-      setCurrentStep(isEstimateValid ? 3 : 2)
+      setCurrentStep(!isEstimateValid ? 2 : !areCategoriesValid ? 3 : 4)
       return
     }
 
@@ -301,7 +259,7 @@ const QuoteRequest = () => {
         throw new Error('Impossible de retrouver cette demande. Veuillez envoyer une nouvelle estimation.')
       }
       const requestBody = createQuoteRequestPayload({
-        values, measurementMode, rooms, roomCounts, requestedServices, preferredAvailability,
+        values, measurementMode, rooms, roomCounts, preferredAvailability,
         photos: [], estimateLines, estimatedTotalDA, estimateNeedsQuote,
       })
       const isEditing = isEditingSentRequest
@@ -342,9 +300,8 @@ const QuoteRequest = () => {
     setValues(initialValues)
     setAreas({})
     setMeasurementMode('')
-    setRooms([{ id: `room-${Date.now()}`, type: 'chambre', name: '', surfaceSqm: '', services: [] }])
+    setRooms([{ id: `room-${Date.now()}`, type: 'chambre', name: 'Chambre 1', surfaceSqm: '' }])
     setRoomCounts({ chambre: '', salon: '', cuisine: '', 'salle-de-bain': '', autre: '', otherType: '' })
-    setRequestedServices([])
     setPreferredAvailability('')
     setCurrentStep(1)
     setError('')
@@ -418,7 +375,6 @@ const QuoteRequest = () => {
                   measurementMode={measurementMode}
                   rooms={rooms}
                   roomCounts={roomCounts}
-                  requestedServices={requestedServices}
                   preferredAvailability={preferredAvailability}
                   onEdit={editStep}
                 />
@@ -466,7 +422,7 @@ const QuoteRequest = () => {
 
                 {currentStep === 2 && (
                   <section aria-labelledby="project-step-title">
-                    <h2 id="project-step-title" className="sr-only">Zones et quantités</h2>
+                    <h2 id="project-step-title" className="sr-only">Vos pièces</h2>
                     <RoomPlanning
                       values={values}
                       onChange={updateField}
@@ -476,8 +432,6 @@ const QuoteRequest = () => {
                       onRoomsChange={updateRooms}
                       roomCounts={roomCounts}
                       onRoomCountsChange={setRoomCounts}
-                      requestedServices={requestedServices}
-                      onRequestedServicesChange={updateRequestedServices}
                       preferredAvailability={preferredAvailability}
                       onAvailabilityChange={setPreferredAvailability}
                       projectDetails={values.projectDetails}
@@ -488,6 +442,22 @@ const QuoteRequest = () => {
                 )}
 
                 {currentStep === 3 && (
+                  <section aria-labelledby="category-step-title">
+                    <h2 id="category-step-title" className="sr-only">Zones à rénover</h2>
+                    <ProjectDetails
+                      values={values}
+                      onChange={updateField}
+                      areas={areas}
+                      onToggleCategory={toggleCategory}
+                      onUpdateArea={updateArea}
+                      showSelectionError={attemptedNext}
+                      errors={{ categories: categoriesError }}
+                      mode="categories"
+                    />
+                  </section>
+                )}
+
+                {currentStep === 4 && (
                   <section aria-labelledby="finish-step-title">
                     <h2 id="finish-step-title" className="mb-5 text-lg font-bold text-[var(--primary)]">
                       Choisissez vos finitions
@@ -506,7 +476,7 @@ const QuoteRequest = () => {
                   </section>
                 )}
 
-                {currentStep === 4 && (
+                {currentStep === 5 && (
                   <RequestSummary
                     values={values}
                     estimateLines={estimateLines}
@@ -515,8 +485,7 @@ const QuoteRequest = () => {
                       measurementMode={measurementMode}
                       rooms={rooms}
                       roomCounts={roomCounts}
-                      requestedServices={requestedServices}
-                      preferredAvailability={preferredAvailability}
+                          preferredAvailability={preferredAvailability}
                       onEdit={editStep}
                   />
                 )}
@@ -532,11 +501,11 @@ const QuoteRequest = () => {
                 {currentStep > 1 ? (
                   <button type="button" onClick={handleBack} className={secondaryButtonClass}>
                     <ArrowLeft size={17} aria-hidden="true" />
-                    {currentStep === 4 ? 'Modifier ma demande' : 'Retour'}
+                    {currentStep === 5 ? 'Modifier ma demande' : 'Retour'}
                   </button>
                 ) : <span />}
 
-                {currentStep < 4 ? (
+                {currentStep < 5 ? (
                   <button type="button" onClick={handleNext} className={primaryButtonClass}>
                     Suivant
                     <ArrowRight size={17} aria-hidden="true" />

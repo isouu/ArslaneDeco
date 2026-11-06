@@ -132,10 +132,10 @@ export default function Projects() {
         <ProjectStats
           stats={
             stats ?? {
-              projects: 25,
+              projects:25,
               years: 5,
               cities: 9,
-              clients: 40,
+              clients: 25,
             }
           }
         />

@@ -14,7 +14,7 @@ const defaultLinks = [
   },
   {
     label: 'TikTok',
-    href: 'https://tiktok.com',
+    href: 'https://www.tiktok.com/@arslane238?is_from_webapp=1&sender_device=pc&web_id=7210597929829052934',
     icon: FaTiktok,
   },
 ]

@@ -91,7 +91,7 @@ body,
 }
 
 .animate-fadeUp {
-  animation: fadeUp 0.9s ease-out forwards;
+  animation: fadeUp 0.8s ease-out forwards;
 }
 
 /* Classe utilitaire pour le texte or métallique */
@@ -208,3 +208,35 @@ body,
 .animate-shine {
   animation: shine 2.5s ease-in-out infinite;
 }
+
+
+.whatsapp-button {
+  isolation: isolate;
+}
+
+.whatsapp-ripple {
+  position: absolute;
+  inset: 0;
+  border: 2px solid #C4992C;
+  border-radius: 50%;
+  animation: whatsapp-ripple 2s ease-out infinite;
+  z-index: -1;
+}
+
+.whatsapp-ripple.delay {
+  animation-delay: 1s;
+}
+
+@keyframes whatsapp-ripple {
+  0% {
+    transform: scale(1);
+    opacity: 0.8;
+  }
+
+  100% {
+    transform: scale(2.2);
+    opacity: 0;
+  }
+}
+
+

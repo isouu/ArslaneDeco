@@ -53,7 +53,7 @@ function useCountUp(target, active) {
   return value;
 }
 
-function StatItem({ label, target, active, isLast }) {
+function StatItem({ label, target, active, isLast,isFirst}) {
   const value = useCountUp(Number(target) || 0, active);
 
   return (
@@ -64,7 +64,7 @@ function StatItem({ label, target, active, isLast }) {
       >
     
       <div className="text-[2.6rem] font-semibold tracking-tight text-gray-900 sm:text-2xl xl:text-6xl">
-        {value}
+        {isFirst && '+'}{value}
       </div>
 
       <p className="mt-1 text-xs font-medium uppercase tracking-[0.15em] text-gray-500 sm:text-sm">
@@ -118,6 +118,7 @@ export default function ProjectStats({ stats }) {
             target={stats[key]}
             active={started}
             isLast={index === STAT_KEYS.length - 1}
+            isFirst={index === 0}
           />
         ))}
       </div>

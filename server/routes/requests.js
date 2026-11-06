@@ -140,10 +140,11 @@ const normalizeRooms = (rooms) => {
   const allowedServices = new Set(['murs', 'plafond', 'sol'])
   const normalized = []
   for (const room of rooms) {
+    // Les services par pièce ne sont plus obligatoires (le client choisit des catégories à la place).
     if (!room || !allowedTypes.has(room.type) || typeof room.name !== 'string' || !room.name.trim() || room.name.length > 60 ||
       (room.surfaceSqm !== null && room.surfaceSqm !== undefined && (!Number.isFinite(room.surfaceSqm) || room.surfaceSqm <= estimatorCatalog.estimateLimits.surfaceSqmMin || room.surfaceSqm > estimatorCatalog.estimateLimits.surfaceSqmMax)) ||
       !Array.isArray(room.services) ||
-      room.services.length < 1 || room.services.some((service) => !allowedServices.has(service)) ||
+      room.services.some((service) => !allowedServices.has(service)) ||
       new Set(room.services).size !== room.services.length) return null
     normalized.push({
       type: room.type,
@@ -191,7 +192,8 @@ const normalizeRequestPayload = (body) => {
   const normalizedProjectItems = projectItems === undefined ? [] : normalizeProjectItems(projectItems, usesNewMeasurementFlow && measurementMode !== 'known')
   const normalizedRooms = usesNewMeasurementFlow && measurementMode === 'known' ? normalizeRooms(rooms) : []
   const normalizedRoomCounts = usesNewMeasurementFlow && measurementMode === 'unknown' ? normalizeRoomCounts(roomCounts) : {}
-  const validRequestedServices = Array.isArray(requestedServices) && requestedServices.length > 0 &&
+  // requestedServices peut être vide : les services sont déduits des catégories choisies.
+  const validRequestedServices = Array.isArray(requestedServices) &&
     requestedServices.length <= 3 && requestedServices.every((service) => ['murs', 'plafond', 'sol'].includes(service)) &&
     new Set(requestedServices).size === requestedServices.length
   const validPhotos = Array.isArray(photos) && photos.length <= 3 &&
@@ -200,23 +202,19 @@ const normalizeRequestPayload = (body) => {
   let normalizedAvailability = ''
   if (typeof preferredAvailability === 'string') normalizedAvailability = preferredAvailability.trim()
 
+  // Surfaces connues : chaque catégorie choisie doit avoir le total des surfaces
+  // et le nombre de pièces (sans dépendre des services Murs/Plafond/Sol).
   let knownRoomServicesValid = true
   if (usesNewMeasurementFlow && measurementMode === 'known' && normalizedRooms) {
-    const categoryByService = { murs: 'interior-walls', plafond: 'ceilings', sol: 'floors' }
-    knownRoomServicesValid = normalizedProjectItems !== null && Array.isArray(requestedServices) && normalizedRooms.every((room) => room.services.every((service) => requestedServices.includes(service))) &&
-      requestedServices.every((service) => normalizedRooms.some((room) => room.services.includes(service))) &&
-      Object.entries(categoryByService).every(([service, categoryId]) => {
-        const serviceRooms = normalizedRooms.filter((room) => room.services.includes(service))
-        const line = normalizedProjectItems.find((item) => item.categoryId === categoryId)
-        if (serviceRooms.length === 0) return !line
-        const hasUnspecifiedSurface = serviceRooms.some((room) => room.surfaceSqm === null)
-        const totalSurface = serviceRooms.reduce((total, room) => total + (room.surfaceSqm || 0), 0)
-        return Boolean(line && line.roomCount === serviceRooms.length && (
-          hasUnspecifiedSurface
-            ? line.surfaceSqm === null
-            : line.surfaceSqm !== null && Math.abs(line.surfaceSqm - totalSurface) < 0.02
-        ))
-      })
+    const hasUnspecifiedSurface = normalizedRooms.some((room) => room.surfaceSqm === null)
+    const totalSurface = normalizedRooms.reduce((total, room) => total + (room.surfaceSqm || 0), 0)
+    knownRoomServicesValid = normalizedProjectItems !== null && normalizedProjectItems.every((item) => (
+      item.roomCount === normalizedRooms.length && (
+        hasUnspecifiedSurface
+          ? item.surfaceSqm === null
+          : item.surfaceSqm !== null && Math.abs(item.surfaceSqm - totalSurface) < 0.02
+      )
+    ))
   }
 
   if (
@@ -278,12 +276,12 @@ const normalizeRequestPayload = (body) => {
 router.post('/', async (req, res) => {
   const payload = normalizeRequestPayload(req.body)
   if (!payload) {
-    return res.status(400).json({ message: 'Vérifiez les informations et choisissez au moins un service.' })
+    return res.status(400).json({ message: 'Vérifiez les informations de votre demande.' })
   }
 
   const submissionKey = req.get('Idempotency-Key') || ''
   if (submissionKey && !/^[a-f\d-]{16,128}$/i.test(submissionKey)) {
-    return res.status(400).json({ message: 'ClÃ© de soumission invalide.' })
+    return res.status(400).json({ message: 'Clé de soumission invalide.' })
   }
   const { requestFingerprint, duplicateSignature } = getRequestFingerprints(payload)
   const duplicateWindowKey = fingerprint(`${duplicateSignature}:${Math.floor(Date.now() / duplicateWindowMs)}`)
@@ -293,7 +291,7 @@ router.post('/', async (req, res) => {
       const replay = await QuoteRequest.findOne({ submissionKey }).select('_id requestFingerprint')
       if (replay) {
         if (replay.requestFingerprint !== requestFingerprint) {
-          return res.status(409).json({ message: 'Cette clÃ© de soumission a dÃ©jÃ  Ã©tÃ© utilisÃ©e pour une autre demande.' })
+          return res.status(409).json({ message: 'Cette clé de soumission a déjà été utilisée pour une autre demande.' })
         }
         return res.status(200).json({ id: replay._id, duplicate: true, idempotentReplay: true })
       }
@@ -358,7 +356,7 @@ router.post('/', async (req, res) => {
       const replay = submissionKey ? await QuoteRequest.findOne({ submissionKey }).select('_id requestFingerprint') : null
       if (replay) {
         if (replay.requestFingerprint !== requestFingerprint) {
-          return res.status(409).json({ message: 'Cette clÃ© de soumission a dÃ©jÃ  Ã©tÃ© utilisÃ©e pour une autre demande.' })
+          return res.status(409).json({ message: 'Cette clé de soumission a déjà été utilisée pour une autre demande.' })
         }
         return res.status(200).json({ id: replay._id, duplicate: true, idempotentReplay: true })
       }
@@ -389,7 +387,7 @@ router.patch('/:id', async (req, res) => {
 
   const payload = normalizeRequestPayload(req.body)
   if (!payload || !Array.isArray(req.body?.projectItems) || (payload.measurementMode === 'known' && !payload.projectItems.length)) {
-    return res.status(400).json({ message: 'Vérifiez les informations et choisissez au moins un service.' })
+    return res.status(400).json({ message: 'Vérifiez les informations de votre demande.' })
   }
 
   try {
@@ -533,8 +531,8 @@ router.patch('/:id/duplicate-review', auth, async (req, res) => {
     emitAdminEvent(req, 'admin:request-updated', request)
     return res.json({ request })
   } catch (error) {
-    console.error('Impossible de marquer la demande comme vÃ©rifiÃ©e :', error)
-    return res.status(500).json({ message: 'Impossible de mettre Ã  jour la demande pour le moment.' })
+    console.error('Impossible de marquer la demande comme vérifiée :', error)
+    return res.status(500).json({ message: 'Impossible de mettre à jour la demande pour le moment.' })
   }
 })
 

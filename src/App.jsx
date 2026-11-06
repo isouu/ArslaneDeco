@@ -6,11 +6,9 @@ import ProtectedRoute from './components/admin/ProtectedRoute'
 import AdminLayout from './components/layout/AdminLayout'
 import QuoteRequest from './sections/Request/QuoteRequest'
 import Requests from './pages/admin/DemandesDevis/Requests'
-import Clients from './pages/admin/Clients'
 import Invoices from './pages/admin/invoices/Invoices'
 import InvoiceCreate from './pages/admin/invoices/InvoiceCreate'
 import SmoothScroll from './components/SmoothScroll'
-
 const adminSections = {
   services: 'Prestations',
 }
@@ -39,7 +37,6 @@ function App() {
         >
           <Route index element={<Dashboard />} />
           <Route path="requests" element={<Requests />} />
-          <Route path="clients" element={<Clients />} />
           <Route path="invoices" element={<Invoices />} />
           <Route path="invoices/new" element={<InvoiceCreate />} />
           {Object.entries(adminSections).map(([path, section]) => (
@@ -52,6 +49,7 @@ function App() {
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
+
     </>
   )
 }

@@ -1,6 +1,6 @@
 import { Pencil } from 'lucide-react'
 import { propertyTypes } from '@/lib/estimatorCatalog'
-import { roomTypes, serviceTypes } from './roomPlanningUtils'
+import { roomTypes } from './roomPlanningUtils'
 
 const currency = new Intl.NumberFormat('fr-DZ')
 
@@ -12,7 +12,6 @@ const RequestSummary = ({
   measurementMode = 'known',
   rooms = [],
   roomCounts = {},
-  requestedServices = [],
   preferredAvailability = '',
   photos = [],
   onEdit,
@@ -39,12 +38,10 @@ const RequestSummary = ({
               <p className="font-semibold text-[var(--text)]">{room.name || roomTypes.find((type) => type.value === room.type)?.label || `Pièce ${index + 1}`}</p>
               <p className="mt-1 text-xs text-[var(--muted-text)]">Type : {roomTypes.find((type) => type.value === room.type)?.label || room.type}</p>
               <p className="mt-1 text-xs text-[var(--muted-text)]">Surface : {room.surfaceSqm !== '' && room.surfaceSqm != null ? `${room.surfaceSqm} m²` : 'Surface à confirmer'}</p>
-              {room.services.length > 0 && <p className="mt-1 text-xs text-[var(--muted-text)]">Prestations : {serviceTypes.filter(({ value }) => room.services.includes(value)).map(({ label }) => label).join(' · ')}</p>}
             </li>
           })}
         </ul> : <>
           {measurementMode === 'unknown' && <ul className="mt-2 grid gap-2 sm:grid-cols-2">{roomTypes.filter(({ value }) => Number(roomCounts[value]) > 0).map((type) => <li key={type.value} className="rounded-lg bg-[var(--bg)] px-3 py-2 text-sm">{roomCounts[type.value]} × {type.value === 'autre' ? (roomCounts.otherType || 'Autres pièces') : type.label}</li>)}</ul>}
-          <SummaryLine label="Services" value={serviceTypes.filter(({ value }) => requestedServices.includes(value)).map(({ label }) => label).join(', ')} />
           <p className="mt-2 rounded-xl bg-amber-50 p-3 text-sm font-semibold text-amber-900">Surface à confirmer · Devis à confirmer</p>
           {measurementMode === 'visit' && <SummaryLine label="Disponibilités souhaitées" value={preferredAvailability} />}
         </>}
@@ -68,7 +65,7 @@ const RequestSummary = ({
         </ul>}
       </SummaryGroup>
 
-      <SummaryGroup title="Finitions" onEdit={() => onEdit(3)}>
+      <SummaryGroup title="Zones et finitions" onEdit={() => onEdit(3)}>
         <ul className="space-y-3">
           {estimateLines.map((line) => (
             <li key={`${line.categoryId}-${line.serviceId}`} className="rounded-xl bg-[var(--bg)] p-3">

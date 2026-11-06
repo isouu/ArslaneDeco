@@ -8,23 +8,24 @@ export const services = [
     description:
       'Des finitions soignées pour créer un intérieur harmonieux, lumineux et à votre image.',
     finishes: [
-      {
-        name: 'Satiné',
-        description: 'Une finition lumineuse et facile à entretenir pour les murs du quotidien.',
-        image: imageUrl('photo-1600607687939-ce8a6c25118c'),
-      },
-      {
-        name: 'Peinture décorative',
-        description: 'Des effets de matière et de couleur pour donner du caractère à vos murs.',
-        image: imageUrl('photo-1616486338812-3dadae4b4ace'),
-      },
-      {
-        name: 'Finitions intérieures',
-        description: 'Des teintes et textures choisies pour mettre en valeur votre espace.',
-        image: imageUrl('photo-1600607687920-4e2a09cf159d'),
-      },
-    ],
+        {
+          name: 'Satiné Lumineux',
+          description: 'Une finition lumineuse et facile à entretenir, idéale pour les pièces de vie.',
+          image: '/assets/interieur/satine-1.webp',
+        },
+        {
+          name: 'Satiné Doux',
+          description: 'Un fini doux et délicat, aux reflets discrets qui adoucissent la lumière.',
+          image: '/assets/interieur/satine-2.webp',
+        },
+        {
+          name: 'Satiné Élégant',
+          description: 'Une finition élégante et moderne, résistante et au rendu soigné.',
+          image: '/assets/interieur/satine-3.webp',
+        },
+      ],
   },
+
   {
     id: 'exterieur',
     title: 'Décoration extérieure',
@@ -34,12 +35,12 @@ export const services = [
       {
         name: 'Mono-couche',
         description: 'Une finition uniforme qui protège la façade des agressions extérieures.',
-        image: imageUrl('photo-1600607687939-ce8a6c25118c'),
+        image: '/assets/exterieur/mono-couche.webp',
       },
       {
         name: 'Griffer',
         description: 'Un aspect texturé élégant qui apporte relief et personnalité aux murs.',
-        image: imageUrl('photo-1600566753190-17f0baa2a6c3'),
+        image: '/assets/exterieur/griffer.webp',
       },
     ],
   },
@@ -52,22 +53,22 @@ export const services = [
       {
         name: 'Époxy simple',
         description: 'Une surface lisse, résistante et facile à nettoyer.',
-        image: imageUrl('photo-1600566753086-00f18fb6b3ea'),
+        image: '/assets/sols/epoxy-simple.webp',
       },
       {
         name: 'Époxy décoratif',
         description: 'Des effets et des couleurs personnalisés pour un sol remarquable.',
-        image: imageUrl('photo-1618221195710-dd6b41faaea6'),
+        image: '/assets/sols/epoxy-decoratif.webp',
       },
       {
         name: 'Époxy résine marbre',
         description: 'Un effet marbré profond et brillant, réalisé sur mesure.',
-        image: imageUrl('photo-1600607687939-ce8a6c25118c'),
+        image: '/assets/sols/epoxy-resine-marbre.webp',
       },
       {
         name: 'Béton ciré',
         description: 'Une finition minérale contemporaine, sobre et sans joint apparent.',
-        image: imageUrl('photo-1600210492486-724fe5c67fb0'),
+        image: '/assets/sols/beton-cire.webp',
       },
     ],
   },
@@ -78,29 +79,29 @@ export const services = [
       'Des finitions décoratives qui apportent texture, caractère et élégance à vos espaces.',
     finishes: [
       {
-        name: 'Stico',
+        name: 'Stucco',
         description: 'Une finition texturée au relief subtil et au caractère affirmé.',
-        image: imageUrl('photo-1616486338812-3dadae4b4ace'),
+        image: '/assets/interieurplus/stucco.webp',
       },
       {
         name: 'Travertino',
         description: 'Un effet pierre élégant, inspiré des matières naturelles.',
-        image: imageUrl('photo-1600607687920-4e2a09cf159d'),
+        image: '/assets/interieurplus/travertino.webp',
       },
       {
         name: 'Seta',
         description: 'Des reflets délicats et soyeux pour une ambiance lumineuse.',
-        image: imageUrl('photo-1600210492486-724fe5c67fb0'),
+        image: '/assets/interieurplus/seta.webp',
       },
       {
         name: 'Sablé',
         description: 'Une texture douce et nuancée qui apporte profondeur aux murs.',
-        image: imageUrl('photo-1600607687939-ce8a6c25118c'),
+        image: '/assets/interieurplus/sablé.webp',
       },
       {
         name: 'Moulure',
         description: 'Des détails architecturaux pour souligner l’élégance de vos espaces.',
-        image: imageUrl('photo-1600566753190-17f0baa2a6c3'),
+        image: '/assets/interieurplus/molour.webp',
       },
     ],
   },

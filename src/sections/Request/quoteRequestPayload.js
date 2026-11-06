@@ -1,11 +1,18 @@
 import { serviceTypes } from './roomPlanningUtils.js'
 
+const categoryServices = {
+  'interior-walls': 'murs',
+  'exterior-walls': 'murs',
+  ceilings: 'plafond',
+  floors: 'sol',
+}
+
 export const createQuoteRequestPayload = ({
   values,
   measurementMode,
   rooms,
   roomCounts,
-  requestedServices,
+  requestedServices = [],
   preferredAvailability,
   photos,
   estimateLines,
@@ -13,7 +20,11 @@ export const createQuoteRequestPayload = ({
   estimateNeedsQuote,
 }) => {
   const known = measurementMode === 'known'
-  const activeServices = known ? rooms.flatMap((room) => room.services) : requestedServices
+  const projectServices = [...new Set(estimateLines.map((line) => categoryServices[line.categoryId]).filter(Boolean))]
+  const activeServices = [...new Set([
+    ...(known ? rooms.flatMap((room) => room.services || []) : requestedServices),
+    ...projectServices,
+  ])]
   const services = serviceTypes.filter(({ value }) => activeServices.includes(value)).map(({ label }) => label)
   return {
     firstName: values.firstName.trim(),
@@ -32,15 +43,12 @@ export const createQuoteRequestPayload = ({
       type,
       name: name.trim(),
       surfaceSqm: surfaceSqm === '' || surfaceSqm == null ? null : Number(surfaceSqm),
-      services: roomServices,
+      services: roomServices?.length ? roomServices : projectServices,
     })) : [],
     roomCounts: measurementMode === 'unknown'
       ? Object.fromEntries(Object.entries(roomCounts).filter(([key]) => key !== 'otherType').map(([key, value]) => [key, Number(value || 0)]))
       : {},
-    otherRoomType: measurementMode === 'unknown' ? roomCounts.otherType.trim() : '',
-    requestedServices: [...new Set(activeServices)],
-    preferredAvailability: measurementMode === 'visit' ? preferredAvailability.trim() : '',
-    photos: photos.filter(Boolean).map((photo) => photo.data),
-    status: measurementMode === 'visit' ? 'visit_pending' : 'new',
+    preferredAvailability,
+    photos,
   }
 }

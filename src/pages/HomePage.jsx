@@ -2,9 +2,10 @@ import Navbar from '../components/Navbar/navbar'
 import Hero from '../sections/Hero/Hero'
 import Services from '../sections/Services/Services'
 import Projects from '../sections/Projects/Projects'
-import About from '../sections/About/About'
+import About from "@/sections/About/About"
 import Footer from '../components/Footer/Footer'
 import Reveal from '../components/Reveal'
+import WhatsAppButton from '../components/default/WhatsAppButton'
 
 const HomePage = () => {
   return (
@@ -23,6 +24,7 @@ const HomePage = () => {
           <About />
         </Reveal>
       </main>
+      <WhatsAppButton />
       <Footer />
     </>
   )
