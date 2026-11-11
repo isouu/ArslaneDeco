@@ -13,6 +13,35 @@ const icons = { PaintRoller, Building2, PanelsTopLeft, Layers3 }
 export const estimateLimits = catalog.estimateLimits
 export const propertyTypes = catalog.propertyTypes
 
+const normalizeFinishId = (serviceId) => serviceId
+
+export const defaultIncludedFinishIds = []
+
+export const getDefaultIncludedFinishIds = () => defaultIncludedFinishIds
+
+export const isIncludedFinish = (serviceId) => defaultIncludedFinishIds.includes(normalizeFinishId(serviceId))
+
+export const normalizeSelectedFinishIds = (finishIds = [], categoryId = '') => {
+  const activeIncludedIds = getDefaultIncludedFinishIds(categoryId)
+  const selected = [...new Set(finishIds.filter(Boolean))]
+  const normalized = selected.filter((id) => !activeIncludedIds.includes(normalizeFinishId(id)))
+  const included = selected.filter((id) => activeIncludedIds.includes(normalizeFinishId(id)))
+
+  if (included.length === 0) return normalized
+
+  return [...new Set([...normalized, ...activeIncludedIds.filter((id) => included.includes(id))])]
+}
+
+// Modifier les prix ici
+export const getEffectiveRate = (serviceId) => {
+  const normalizedServiceId = normalizeFinishId(serviceId)
+  const rate = catalog.ratesDAperSqm[normalizedServiceId]
+  return rate ?? null
+}
+
+// Options de fourniture
+export const isSupplyFinish = (serviceId) => normalizeFinishId(serviceId) === 'fourniture'
+
 export const isValidEstimateMeasurement = (measurementType, value) => {
   const quantity = Number(value)
   if (!Number.isFinite(quantity)) return false
@@ -29,8 +58,8 @@ export const estimatorCategories = catalog.categories.map((category) => ({
   ...category,
   Icon: icons[category.icon],
   image: serviceById.get(category.imageServiceId)?.image,
-  finishes: category.finishes.map((finish) => {
-    const service = serviceById.get(finish.serviceId)
+  finishes: category.finishes.filter((finish) => finish.serviceId !== 'preparation-murs').map((finish) => {
+    const service = serviceById.get(finish.serviceId) || serviceById.get(normalizeFinishId(finish.serviceId))
     if (!service) {
       throw new Error(`Prestation introuvable dans le catalogue : ${finish.serviceId}`)
     }
@@ -54,24 +83,47 @@ export const estimatorCategories = catalog.categories.map((category) => ({
                 : service.image
                   ? [service.image]
                   : [],
-      rateDAperSqm: catalog.ratesDAperSqm[finish.serviceId] ?? null,
+      rateDAperSqm: getEffectiveRate(finish.serviceId),
     }
   }),
 }))
 
-export const getEstimateLines = (areas) =>
+// Calcul du total
+export const getEstimateLines = (areas, rooms = []) =>
   estimatorCategories.flatMap((category) => {
     const area = areas[category.id]
     if (!area) return []
 
     const surfaceSqm = area.surfaceSqm !== '' && area.surfaceSqm != null ? Number(area.surfaceSqm) : null
     const roomCount = area.roomCount !== '' && area.roomCount != null ? Number(area.roomCount) : null
-    return (area.finishIds || []).flatMap((finishId) => {
+    const finishIds = [...new Set(area.finishIds || [])]
+    const filteredFinishIds = finishIds.filter((finishId) => finishId !== 'preparation-murs' && finishId !== 'fourniture')
+
+    return filteredFinishIds.flatMap((finishId) => {
       const finish = category.finishes.find((option) => option.serviceId === finishId)
       if (!finish) return []
 
-      const subtotalDA =
-        finish.rateDAperSqm && surfaceSqm ? Math.round(finish.rateDAperSqm * surfaceSqm) : null
+      const assignedRooms = area.measurementType === 'sqm'
+        ? rooms
+          .filter((room) => (area.finishRoomIds?.[finishId] || []).includes(room.id))
+          .map((room) => ({
+            roomId: room.id,
+            name: room.name,
+            type: room.type,
+            surfaceSqm: room.surfaceSqm === '' || room.surfaceSqm == null ? null : Number(room.surfaceSqm),
+          }))
+        : []
+      const hasUnspecifiedSurface = assignedRooms.some((room) => room.surfaceSqm === null)
+      const lineSurfaceSqm = area.measurementType === 'sqm'
+        ? assignedRooms.length && !hasUnspecifiedSurface
+          ? Math.round(assignedRooms.reduce((total, room) => total + room.surfaceSqm, 0) * 100) / 100
+          : null
+        : surfaceSqm
+      const lineRoomCount = area.measurementType === 'sqm'
+        ? assignedRooms.length || null
+        : roomCount
+      const effectiveRate = getEffectiveRate(finish.serviceId)
+      const subtotalDA = effectiveRate && lineSurfaceSqm ? Math.round(effectiveRate * lineSurfaceSqm) : null
 
       return [{
         categoryId: category.id,
@@ -80,11 +132,13 @@ export const getEstimateLines = (areas) =>
         serviceName: finish.displayName || finish.name,
         technicalName: finish.technicalName,
         measurementType: area.measurementType,
-        surfaceSqm,
-        roomCount,
-        rateDAperSqm: finish.rateDAperSqm,
+        surfaceSqm: lineSurfaceSqm,
+        roomCount: lineRoomCount,
+        assignedRooms,
+        rateDAperSqm: effectiveRate,
         subtotalDA,
         quoteRequired: subtotalDA === null,
+        included: false,
       }]
     })
   })

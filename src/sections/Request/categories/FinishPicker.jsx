@@ -1,110 +1,176 @@
 import CardsImages from '@/components/default/CardsImages'
+import { normalizeSelectedFinishIds } from '@/lib/estimatorCatalog'
+import { getLocalizedFinishName, getTranslations } from '@/lib/translations'
 
-const FinishPicker = ({ category, area, onUpdateArea, error }) => (
-  <fieldset
-    aria-invalid={Boolean(error)}
-    aria-describedby={error ? `${category.id}-finish-error` : undefined}
-  >
-    <legend className="text-sm font-bold text-[var(--text)]">Choisissez votre finition</legend>
-    <p className="mt-1 text-xs text-[var(--muted-text)]">
-      Sélectionnez une ou plusieurs finitions.
-    </p>
-    <div className="mt-3 grid grid-cols-1 gap-3">
-      {category.finishes.map((finish) => {
-        const selectedFinishIds = area.finishIds || []
-        const isSelected = selectedFinishIds.includes(finish.serviceId)
-        const checkboxId = `${category.id}-${finish.serviceId}-finish`
-        const isCheckboxOption = finish.presentation === 'checkbox'
-        const toggleFinish = () => {
-          const nextFinishIds = isSelected
-            ? selectedFinishIds.filter((id) => id !== finish.serviceId)
-            : [...selectedFinishIds, finish.serviceId]
-          onUpdateArea(category.id, { finishIds: nextFinishIds })
-        }
+const FinishPicker = ({ category, area, onUpdateArea, error, rooms = [], measurementMode = 'known', locale = 'fr' }) => {
+  const isArabic = locale === 'ar'
+  const text = getTranslations(locale)
+  const orderedFinishes = category.finishes.filter((finish) => finish.serviceId !== 'fourniture')
+  const errorMessage = typeof error === 'string' ? error : error?.message
+  const finishErrorId = `${category.id}-finish-error`
 
-        return (
-          <label
-            key={finish.serviceId}
-            htmlFor={checkboxId}
-            className={isCheckboxOption
-              ? `flex cursor-pointer items-start gap-3 rounded-xl border px-3 py-3 transition-colors focus-within:outline-none focus-within:ring-2 focus-within:ring-[var(--moss)] motion-reduce:transition-none ${
-                isSelected
-                  ? 'border-[var(--primary)] bg-[var(--bg)]'
-                  : 'border-[var(--surface-border)] bg-white hover:border-[var(--moss)] hover:bg-[var(--bg)]/60'
-              }`
-              : `group flex cursor-pointer flex-col overflow-hidden rounded-2xl border transition-colors motion-reduce:transition-none ${
+  const getFinishText = (finish) => text.catalog?.finishes?.[finish.serviceId] || {}
+  const getFinishName = (finish) => getLocalizedFinishName(
+    locale,
+    finish.serviceId,
+    finish.technicalName || finish.name,
+  )
+  const localizedPrice = (price) => {
+    if (!price || !isArabic) return price
+    return price
+      .replace(/À partir de/gi, text.ui.priceFrom)
+      .replace(/DA/g, text.ui.currency)
+      .replace(/fourniture et pose/gi, text.project.supply)
+      .replace(/Selon devis final du peintre/gi, 'حسب عرض السعر النهائي')
+  }
+
+  return (
+    <fieldset
+      aria-invalid={Boolean(error)}
+      aria-describedby={error?.type === 'finish' || typeof error === 'string' ? finishErrorId : undefined}
+    >
+      <legend className="text-sm font-bold text-[var(--text)]">
+        {category.id === 'ceilings'
+          ? (isArabic ? 'اختر التشطيب الدكوري' : 'Choisissez votre finition décorative')
+          : text.project.finishTitle}
+      </legend>
+      <p className="mt-1 text-xs text-[var(--muted-text)]">
+        {text.project.finishHint}
+      </p>
+      <div className="mt-3 grid grid-cols-1 gap-3">
+        {orderedFinishes.map((finish) => {
+          const selectedFinishIds = area.finishIds || []
+          const isSelected = selectedFinishIds.includes(finish.serviceId)
+          const selectedRoomIds = area.finishRoomIds?.[finish.serviceId] || []
+          const checkboxId = `${category.id}-${finish.serviceId}-finish`
+          const toggleFinish = () => {
+            const nextFinishIds = isSelected
+              ? selectedFinishIds.filter((id) => id !== finish.serviceId)
+              : [...selectedFinishIds, finish.serviceId]
+            const finishRoomIds = { ...(area.finishRoomIds || {}) }
+            if (isSelected) delete finishRoomIds[finish.serviceId]
+            onUpdateArea(category.id, {
+              finishIds: normalizeSelectedFinishIds(nextFinishIds, category.id),
+              finishRoomIds,
+            })
+          }
+
+          return (
+            <article
+              key={finish.serviceId}
+              className={`group flex flex-col overflow-hidden rounded-2xl border transition-colors motion-reduce:transition-none ${
                 isSelected
                   ? 'border-[var(--primary)] bg-[var(--bg)] shadow-[0_0_0_2px_rgba(24,51,43,0.12)]'
                   : 'border-[var(--surface-border)] bg-white hover:border-[var(--moss)]'
               }`}
-          >
-            {isCheckboxOption ? (
-              <>
-                <input
-                  id={checkboxId}
-                  type="checkbox"
-                  checked={isSelected}
-                  aria-invalid={Boolean(error && !selectedFinishIds.length)}
-                  data-focus-invalid={error && !selectedFinishIds.length ? 'true' : undefined}
-                  onChange={toggleFinish}
-                  className="mt-1 size-4 shrink-0 accent-[var(--primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--moss)] focus-visible:ring-offset-2"
-                />
-                <span className="flex flex-1 flex-wrap items-start justify-between gap-x-4 gap-y-1">
-                  <span>
-                    <span className="block text-sm font-semibold leading-5 text-[var(--primary)]">
-                      {finish.name}
-                    </span>
-                    <span className="mt-1 block text-xs leading-5 text-[var(--muted-text)]">
-                      {finish.description}
-                    </span>
-                  </span>
-                  {finish.price && (
-                    <span className="text-sm font-semibold text-[var(--primary)]">
-                      {finish.price}
-                    </span>
-                  )}
-                </span>
-              </>
-            ) : (
-              <>
+            >
+              <div className="flex flex-1 flex-col">
                 <CardsImages serviceId={finish.serviceId} />
-                <span className="flex flex-1 flex-col p-3">
-                  <span className="text-sm font-bold leading-5 text-[var(--primary)]">
-                    {finish.name}
-                  </span>
+                <div className="flex min-h-12 items-center justify-between gap-3 bg-[#725B35] px-3 py-2.5 text-white">
+                  <label htmlFor={checkboxId} className="min-w-0 flex-1 cursor-pointer text-sm font-bold leading-5">
+                    {isArabic ? getFinishName(finish) : getFinishText(finish).name || finish.displayName || finish.name}
+                  </label>
+                  <input
+                    id={checkboxId}
+                    type="checkbox"
+                    checked={isSelected}
+                    aria-label={`${text.buttons.select}: ${isArabic ? getFinishName(finish) : getFinishText(finish).name || finish.displayName || finish.name}`}
+                    aria-invalid={Boolean(error && typeof error === 'object' && error.type === 'finish' && !selectedFinishIds.length)}
+                    data-focus-invalid={error?.type === 'finish' && !selectedFinishIds.length ? 'true' : undefined}
+                    onChange={toggleFinish}
+                    className="size-5 shrink-0 accent-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-[#725B35]"
+                  />
+                </div>
+                <div className="flex flex-1 flex-col p-3">
                   <span className="mt-1 flex-1 text-xs leading-5 text-[var(--muted-text)]">
-                    {finish.description}
+                    {getFinishText(finish).description || finish.description}
                   </span>
                   {finish.price && (
                     <span className="mt-2 text-sm font-semibold text-[var(--primary)]">
-                      {finish.price}
+                      {localizedPrice(finish.price)}
                     </span>
                   )}
-                  <span className="mt-3 flex min-h-6 items-center gap-2">
-                    <input
-                      id={checkboxId}
-                      type="checkbox"
-                      checked={isSelected}
-                      aria-invalid={Boolean(error && !selectedFinishIds.length)}
-                      data-focus-invalid={error && !selectedFinishIds.length ? 'true' : undefined}
-                      onChange={toggleFinish}
-                      className="size-4 shrink-0 accent-[var(--primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--moss)] focus-visible:ring-offset-2"
-                    />
-                    <span className="text-xs font-semibold text-[var(--text)]">Sélectionner</span>
-                  </span>
-                </span>
-              </>
-            )}
-          </label>
-        )
-      })}
-    </div>
-    {error && (
-      <p id={`${category.id}-finish-error`} role="alert" className="mt-3 text-sm font-medium text-red-700">
-        {error}
-      </p>
-    )}
-  </fieldset>
-)
+                </div>
+              </div>
+              {isSelected && measurementMode === 'known' && (
+                <fieldset
+                  className="border-t border-[var(--surface-border)] px-3 py-3"
+                  aria-invalid={error?.type === 'room' && error.finishId === finish.serviceId}
+                  aria-describedby={error?.type === 'room' && error.finishId === finish.serviceId ? `${category.id}-${finish.serviceId}-room-error` : undefined}
+                >
+                  <legend className="px-1 text-sm font-bold text-[#725B35]">
+                    {text.project.roomSelectionTitle}
+                  </legend>
+                  <p className="mb-3 text-xs leading-5 text-[var(--muted-text)]">{text.project.roomSelectionHint}</p>
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    {rooms.map((room, index) => {
+                      const roomId = `${category.id}-${finish.serviceId}-${room.id}`
+                      const isRoomSelected = selectedRoomIds.includes(room.id)
+                      const roomName = isArabic
+                        ? `${{
+                            chambre: 'غرفة',
+                            salon: 'صالة',
+                            cuisine: 'مطبخ',
+                            'salle-de-bain': 'حمام',
+                            autre: 'أخرى',
+                          }[room.type] || 'أخرى'} ${rooms.slice(0, index + 1).filter((entry) => entry.type === room.type).length}`
+                        : room.name
+                      const hasSurface = room.surfaceSqm !== '' && room.surfaceSqm != null
+                      return (
+                        <label
+                          key={room.id}
+                          htmlFor={roomId}
+                          className={`flex min-h-12 cursor-pointer items-center gap-2 rounded-lg border-2 px-3 py-2 text-sm transition-colors ${
+                            isRoomSelected
+                                ? 'border-[#947A4A] bg-[#F7F2E9] font-semibold text-[#725B35] shadow-[0_0_0_1px_rgba(148,122,74,0.12)]'
+                                : 'border-[var(--surface-border)] bg-white text-[var(--text)] hover:border-[#947A4A]'
+                          }`}
+                        >
+                          <input
+                            id={roomId}
+                            type="checkbox"
+                            checked={isRoomSelected}
+                            aria-invalid={Boolean(error?.type === 'room' && error.finishId === finish.serviceId)}
+                            data-focus-invalid={error?.type === 'room' && error.finishId === finish.serviceId && index === 0 ? 'true' : undefined}
+                            onChange={() => {
+                              const nextRoomIds = isRoomSelected
+                                ? selectedRoomIds.filter((id) => id !== room.id)
+                                : [...selectedRoomIds, room.id]
+                              onUpdateArea(category.id, {
+                                finishRoomIds: {
+                                  ...(area.finishRoomIds || {}),
+                                  [finish.serviceId]: nextRoomIds,
+                                },
+                              })
+                            }}
+                            className="size-5 shrink-0 accent-[#947A4A]"
+                          />
+                          <span className="min-w-0 flex-1">{roomName}</span>
+                          <span className="shrink-0 text-xs text-[var(--muted-text)]">
+                            {hasSurface ? `${room.surfaceSqm} m²` : text.project.surfaceToConfirm}
+                          </span>
+                        </label>
+                      )
+                    })}
+                  </div>
+                  {error?.type === 'room' && error.finishId === finish.serviceId && (
+                    <p id={`${category.id}-${finish.serviceId}-room-error`} role="alert" className="mt-3 text-sm font-medium text-red-700">
+                      {errorMessage}
+                    </p>
+                  )}
+                </fieldset>
+              )}
+            </article>
+          )
+        })}
+      </div>
+      {errorMessage && error?.type !== 'room' && (
+        <p id={finishErrorId} role="alert" className="mt-3 text-sm font-medium text-red-700">
+          {errorMessage}
+        </p>
+      )}
+    </fieldset>
+  )
+}
 
 export default FinishPicker

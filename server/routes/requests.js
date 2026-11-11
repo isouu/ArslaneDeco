@@ -25,6 +25,9 @@ const getRequestFingerprints = (payload) => {
     serviceId: item.serviceId,
     surfaceSqm: item.surfaceSqm,
     roomCount: item.roomCount,
+    assignedRooms: (item.assignedRooms || [])
+      .map(({ name, type, surfaceSqm }) => ({ name, type, surfaceSqm }))
+      .sort((a, b) => `${a.type}:${a.name}`.localeCompare(`${b.type}:${b.name}`)),
   })).sort((a, b) => `${a.categoryId}:${a.serviceId}`.localeCompare(`${b.categoryId}:${b.serviceId}`))
   const services = [...payload.services].map((service) => service.trim().toLowerCase()).sort()
   const requestFingerprint = fingerprint({
@@ -38,6 +41,7 @@ const getRequestFingerprints = (payload) => {
     items,
     services,
     measurementMode: payload.measurementMode,
+    serviceType: payload.serviceType,
     rooms: payload.rooms,
     roomCounts: payload.roomCounts,
     requestedServices: payload.requestedServices,
@@ -51,8 +55,15 @@ const getRequestFingerprints = (payload) => {
     roomCounts: payload.roomCounts,
     rooms: payload.rooms.map((room) => ({ type: room.type, name: room.name, surfaceSqm: room.surfaceSqm, services: room.services })),
     services: payload.projectItems.length
-      ? payload.projectItems.map((item) => `${item.categoryId}:${item.serviceId}`).sort()
+      ? payload.projectItems.map((item) => [
+        item.categoryId,
+        item.serviceId,
+        JSON.stringify((item.assignedRooms || [])
+          .map(({ name, type, surfaceSqm }) => ({ name, type, surfaceSqm }))
+          .sort((a, b) => `${a.type}:${a.name}`.localeCompare(`${b.type}:${b.name}`))),
+      ].join(':')).sort()
       : services,
+    serviceType: payload.serviceType,
   })
   return { requestFingerprint, duplicateSignature }
 }
@@ -86,7 +97,7 @@ const flagPotentialDuplicate = async (req, existingRequest) => {
   return request
 }
 
-const normalizeProjectItems = (items, allowUnmeasured = false) => {
+const normalizeProjectItems = (items, allowUnmeasured = false, knownRooms = null) => {
   if (Array.isArray(items) && items.length === 0) return []
   if (!Array.isArray(items) || items.length > maxProjectItems) {
     return null
@@ -104,10 +115,39 @@ const normalizeProjectItems = (items, allowUnmeasured = false) => {
     seenFinishes.add(finishKey)
 
     const rateDAperSqm = estimatorCatalog.ratesDAperSqm[finish.serviceId] ?? null
-    const hasSurface = item.surfaceSqm !== null && item.surfaceSqm !== undefined
-    const hasRoomCount = item.roomCount !== null && item.roomCount !== undefined
-    const surfaceSqm = hasSurface ? item.surfaceSqm : null
-    const roomCount = hasRoomCount ? item.roomCount : null
+    let assignedRooms = []
+    let surfaceSqm = item.surfaceSqm ?? null
+    let roomCount = item.roomCount ?? null
+    if (knownRooms !== null) {
+      if (
+        item.measurementType !== 'sqm' ||
+        !Array.isArray(item.assignedRooms) ||
+        item.assignedRooms.length < 1 ||
+        item.assignedRooms.length > knownRooms.length
+      ) return null
+      const selectedRoomIds = item.assignedRooms.map((room) => room?.roomId)
+      if (
+        selectedRoomIds.some((roomId) => typeof roomId !== 'string' || !roomId.trim()) ||
+        new Set(selectedRoomIds).size !== selectedRoomIds.length
+      ) return null
+      const roomsById = new Map(knownRooms.map((room) => [room.id, room]))
+      const selectedRooms = selectedRoomIds.map((roomId) => roomsById.get(roomId))
+      if (selectedRooms.some((room) => !room)) return null
+      assignedRooms = selectedRooms.map((room) => ({
+        roomId: room.id,
+        name: room.name,
+        type: room.type,
+        surfaceSqm: room.surfaceSqm,
+      }))
+      roomCount = assignedRooms.length
+      surfaceSqm = assignedRooms.some((room) => room.surfaceSqm === null)
+        ? null
+        : Math.round(assignedRooms.reduce((total, room) => total + room.surfaceSqm, 0) * 100) / 100
+    } else if (Array.isArray(item.assignedRooms) && item.assignedRooms.length > 0) {
+      return null
+    }
+    const hasSurface = surfaceSqm !== null && surfaceSqm !== undefined
+    const hasRoomCount = roomCount !== null && roomCount !== undefined
     if (
       !['sqm', 'rooms'].includes(item.measurementType) ||
       (!hasSurface && !hasRoomCount && !allowUnmeasured) ||
@@ -125,6 +165,7 @@ const normalizeProjectItems = (items, allowUnmeasured = false) => {
       measurementType: item.measurementType,
       surfaceSqm,
       roomCount,
+      assignedRooms,
       rateDAperSqm,
       subtotalDA,
       quoteRequired: subtotalDA === null,
@@ -139,14 +180,19 @@ const normalizeRooms = (rooms) => {
   const allowedTypes = new Set(['chambre', 'salon', 'cuisine', 'salle-de-bain', 'autre'])
   const allowedServices = new Set(['murs', 'plafond', 'sol'])
   const normalized = []
-  for (const room of rooms) {
+  const seenRoomIds = new Set()
+  for (const [index, room] of rooms.entries()) {
+    const id = room?.id === undefined ? `room-${index + 1}` : room.id
     // Les services par pièce ne sont plus obligatoires (le client choisit des catégories à la place).
-    if (!room || !allowedTypes.has(room.type) || typeof room.name !== 'string' || !room.name.trim() || room.name.length > 60 ||
+    if (!room || typeof id !== 'string' || !id.trim() || id.length > 100 || seenRoomIds.has(id) ||
+      !allowedTypes.has(room.type) || typeof room.name !== 'string' || !room.name.trim() || room.name.length > 60 ||
       (room.surfaceSqm !== null && room.surfaceSqm !== undefined && (!Number.isFinite(room.surfaceSqm) || room.surfaceSqm <= estimatorCatalog.estimateLimits.surfaceSqmMin || room.surfaceSqm > estimatorCatalog.estimateLimits.surfaceSqmMax)) ||
       !Array.isArray(room.services) ||
       room.services.some((service) => !allowedServices.has(service)) ||
       new Set(room.services).size !== room.services.length) return null
+    seenRoomIds.add(id)
     normalized.push({
+      id,
       type: room.type,
       name: room.name.trim(),
       surfaceSqm: room.surfaceSqm ?? null,
@@ -178,8 +224,10 @@ const normalizeRequestPayload = (body) => {
     services,
     projectItems,
     propertyType,
+    language,
     projectDetails = '',
     measurementMode: requestedMeasurementMode,
+    serviceType = 'supply-and-installation',
     rooms,
     roomCounts,
     otherRoomType = '',
@@ -187,10 +235,15 @@ const normalizeRequestPayload = (body) => {
     preferredAvailability = '',
     photos = [],
   } = body || {}
+  const normalizedLanguage = ['fr', 'ar'].includes((language || '').toLowerCase()) ? (language || '').toLowerCase() : 'fr'
   const measurementMode = requestedMeasurementMode || 'known'
   const usesNewMeasurementFlow = requestedMeasurementMode !== undefined
-  const normalizedProjectItems = projectItems === undefined ? [] : normalizeProjectItems(projectItems, usesNewMeasurementFlow && measurementMode !== 'known')
   const normalizedRooms = usesNewMeasurementFlow && measurementMode === 'known' ? normalizeRooms(rooms) : []
+  const normalizedProjectItems = projectItems === undefined ? [] : normalizeProjectItems(
+    projectItems,
+    usesNewMeasurementFlow && measurementMode !== 'known',
+    usesNewMeasurementFlow && measurementMode === 'known' && normalizedRooms ? normalizedRooms : null,
+  )
   const normalizedRoomCounts = usesNewMeasurementFlow && measurementMode === 'unknown' ? normalizeRoomCounts(roomCounts) : {}
   // requestedServices peut être vide : les services sont déduits des catégories choisies.
   const validRequestedServices = Array.isArray(requestedServices) &&
@@ -202,33 +255,20 @@ const normalizeRequestPayload = (body) => {
   let normalizedAvailability = ''
   if (typeof preferredAvailability === 'string') normalizedAvailability = preferredAvailability.trim()
 
-  // Surfaces connues : chaque catégorie choisie doit avoir le total des surfaces
-  // et le nombre de pièces (sans dépendre des services Murs/Plafond/Sol).
-  let knownRoomServicesValid = true
-  if (usesNewMeasurementFlow && measurementMode === 'known' && normalizedRooms) {
-    const hasUnspecifiedSurface = normalizedRooms.some((room) => room.surfaceSqm === null)
-    const totalSurface = normalizedRooms.reduce((total, room) => total + (room.surfaceSqm || 0), 0)
-    knownRoomServicesValid = normalizedProjectItems !== null && normalizedProjectItems.every((item) => (
-      item.roomCount === normalizedRooms.length && (
-        hasUnspecifiedSurface
-          ? item.surfaceSqm === null
-          : item.surfaceSqm !== null && Math.abs(item.surfaceSqm - totalSurface) < 0.02
-      )
-    ))
-  }
-
   if (
     typeof firstName !== 'string' ||
     typeof lastName !== 'string' ||
     typeof phone !== 'string' ||
     typeof wilaya !== 'string' ||
+    !['fr', 'ar'].includes(normalizedLanguage) ||
     typeof address !== 'string' ||
     (propertyType !== undefined &&
       (typeof propertyType !== 'string' || !propertyTypeValues.has(propertyType))) ||
     typeof projectDetails !== 'string' ||
     !['known', 'unknown', 'visit'].includes(measurementMode) ||
+    !['supply-and-installation', 'installation-only'].includes(serviceType) ||
     (usesNewMeasurementFlow && (!validRequestedServices || !validPhotos || typeof otherRoomType !== 'string' || otherRoomType.length > 60)) ||
-    (usesNewMeasurementFlow && measurementMode === 'known' && (!normalizedRooms || !knownRoomServicesValid)) ||
+    (usesNewMeasurementFlow && measurementMode === 'known' && !normalizedRooms) ||
     (usesNewMeasurementFlow && measurementMode === 'unknown' && (!normalizedRoomCounts || Object.values(normalizedRoomCounts).every((count) => count === 0) || !otherRoomType.trim() && normalizedRoomCounts.autre > 0)) ||
     (usesNewMeasurementFlow && measurementMode !== 'known' && normalizedProjectItems?.some((item) => item.surfaceSqm !== null || item.roomCount !== null)) ||
     (usesNewMeasurementFlow && measurementMode === 'visit' && (!normalizedAvailability || normalizedAvailability.length > 250 || typeof address !== 'string' || !address.trim())) ||
@@ -260,6 +300,7 @@ const normalizeRequestPayload = (body) => {
       : services.map((service) => service.trim()),
     projectItems: normalizedProjectItems,
     measurementMode,
+    serviceType,
     rooms: normalizedRooms || [],
     roomCounts: normalizedRoomCounts || {},
     otherRoomType: typeof otherRoomType === 'string' ? otherRoomType.trim() : '',
@@ -269,6 +310,7 @@ const normalizeRequestPayload = (body) => {
     estimatedTotalDA: usesNewMeasurementFlow && measurementMode !== 'known' ? 0 : normalizedProjectItems.reduce((total, item) => total + (item.subtotalDA || 0), 0),
     estimateNeedsQuote: usesNewMeasurementFlow && measurementMode !== 'known' ? true : normalizedProjectItems.some((item) => item.quoteRequired),
     status: usesNewMeasurementFlow && measurementMode === 'visit' ? 'visit_pending' : 'new',
+    language: normalizedLanguage,
     projectDetails: projectDetails.trim(),
   }
 }
@@ -306,7 +348,8 @@ router.post('/', async (req, res) => {
     const recentDuplicate = recentCandidates.find((candidate) => {
       if (candidate.duplicateSignature === duplicateSignature) return true
       const candidateServices = (candidate.services || []).map((service) => service.toLowerCase()).sort()
-      return candidateServices.length === normalizedServices.length &&
+      return (candidate.serviceType || 'supply-and-installation') === payload.serviceType &&
+        candidateServices.length === normalizedServices.length &&
         candidateServices.every((service, index) => service === normalizedServices[index])
     })
     if (recentDuplicate) {

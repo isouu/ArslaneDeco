@@ -7,7 +7,7 @@ const InvoiceCounter = require('../models/InvoiceCounter')
 const QuoteRequest = require('../models/QuoteRequest')
 const auth = require('../middleware/auth')
 const estimatorCatalog = require('../../shared/estimator-catalog.json')
-const { calculateInvoiceLine, calculateInvoiceTotals } = require('../utils/invoiceTotals.cjs')
+const { calculateInvoiceTotals } = require('../utils/invoiceTotals.cjs')
 
 const router = express.Router()
 
@@ -115,40 +115,92 @@ router.post('/', auth, async (req, res) => {
     dueDate = null,
     paymentNotes = '',
     requestId = null,
+    depositAmount = 0,
   } = req.body || {}
   const idempotencyKey = req.get('Idempotency-Key') || ''
   const normalizedRequestId = requestId || null
   const parsedIssueDate = parseInvoiceDate(issueDate)
   const parsedDueDate = dueDate === null ? null : parseInvoiceDate(dueDate)
+  const depositInput = depositAmount === '' ? 0 : parseFiniteNumber(depositAmount)
+  const parsedDepositAmount = Number.isFinite(depositInput)
+    ? Math.round((depositInput + Number.EPSILON) * 100) / 100
+    : Number.NaN
   const normalizedItems = Array.isArray(lineItems)
     ? lineItems.map((item) => {
       if (!item || typeof item !== 'object' || Array.isArray(item)) return null
       const quantity = parseFiniteNumber(item.quantity)
-      const unitPrice = parseFiniteNumber(item.unitPrice)
-      const discountPercentage = item.discountPercentage === undefined ? 0 : parseFiniteNumber(item.discountPercentage)
+      const pricingMode = item.pricingMode || 'standard'
+      const pricingMethod = item.pricingMethod || (pricingMode === 'wall-preparation' ? 'per-sqm' : 'simple')
+      const pricingType = item.pricingType || 'unit'
+      const unitPrice = item.unitPrice === '' || item.unitPrice === undefined || item.unitPrice === null
+        ? Number.NaN
+        : parseFiniteNumber(item.unitPrice)
+      const fixedTotal = item.fixedTotal === '' || item.fixedTotal === undefined || item.fixedTotal === null
+        ? Number.NaN
+        : parseFiniteNumber(item.fixedTotal)
+      const labourCost = item.labourCost === '' || item.labourCost === undefined || item.labourCost === null
+        ? 0
+        : parseFiniteNumber(item.labourCost)
       const serviceId = item.serviceId == null || item.serviceId === ''
         ? null
         : typeof item.serviceId === 'string'
           ? item.serviceId.trim()
           : Number.NaN
-      const amounts = calculateInvoiceLine({ quantity, unitPrice, discountPercentage })
+      const materialsAreValid = item.materials === undefined || Array.isArray(item.materials)
+      const materials = (Array.isArray(item.materials) ? item.materials : [])
+        .filter((material) => material && typeof material.name === 'string' && material.name.trim())
+        .map((material) => ({
+          name: material.name.trim(),
+          quantity: parseFiniteNumber(material.quantity),
+          unit: typeof material.unit === 'string' && material.unit.trim() ? material.unit.trim() : 'pièce',
+          unitPrice: parseFiniteNumber(material.unitPrice),
+        }))
       return {
         description: typeof item.description === 'string' ? item.description.trim() : '',
+        categoryId: typeof item.categoryId === 'string' ? item.categoryId.trim() : '',
         quantity,
         unit: typeof item.unit === 'string' && item.unit.trim() ? item.unit.trim() : 'forfait',
-        unitPrice,
+        unitPrice: Number.isFinite(unitPrice) ? unitPrice : 0,
         serviceId,
         isCustom: item.isCustom === undefined ? !serviceId : item.isCustom,
-        ...amounts,
-        discountPercentage,
+        pricingMode,
+        pricingMethod,
+        pricingType,
+        supplyMode: item.supplyMode || 'supply-and-installation',
+        fixedTotal: Number.isFinite(fixedTotal) ? fixedTotal : 0,
+        unitPriceInputValid: Number.isFinite(unitPrice),
+        fixedTotalInputValid: Number.isFinite(fixedTotal),
+        materials,
+        materialsInputValid: materialsAreValid,
+        materialsInputCount: Array.isArray(item.materials) ? item.materials.length : 0,
+        materialsRowsValid: materials.every((material) =>
+          Number.isFinite(material.quantity) && material.quantity > 0 &&
+          material.quantity <= 100000 && material.unit.length <= 30 &&
+          Number.isFinite(material.unitPrice) && material.unitPrice >= 0),
+        labourCost,
       }
     })
     : []
-  const calculatedTotals = calculateInvoiceTotals(normalizedItems.filter(Boolean))
-  const { subtotal, discountTotal, amount: parsedAmount } = calculatedTotals
+  const validItems = normalizedItems.filter(Boolean)
+  const calculatedTotals = calculateInvoiceTotals(validItems)
+  const savedItems = validItems.map((item, index) => {
+    const {
+      unitPriceInputValid: _unitPriceInputValid,
+      fixedTotalInputValid: _fixedTotalInputValid,
+      materialsInputValid: _materialsInputValid,
+      materialsInputCount: _materialsInputCount,
+      materialsRowsValid: _materialsRowsValid,
+      ...persistedItem
+    } = item
+    return { ...persistedItem, ...calculatedTotals.lines[index] }
+  })
+  const { subtotal, amount: parsedAmount } = calculatedTotals
+  const remainingBalance = Number.isFinite(parsedDepositAmount)
+    ? Math.round((parsedAmount - parsedDepositAmount + Number.EPSILON) * 100) / 100
+    : Number.NaN
   const normalizedDescription = typeof description === 'string' && description.trim()
     ? description.trim()
-    : normalizedItems.filter(Boolean).map((item) => item.description).join('\n')
+    : validItems.map((item) => item.description).join('\n')
   if (
     !mongoose.isValidObjectId(clientId) ||
     !parsedIssueDate ||
@@ -158,9 +210,10 @@ router.post('/', auth, async (req, res) => {
     normalizedDescription.length > 5000 ||
     typeof paymentNotes !== 'string' ||
     paymentNotes.length > 2000 ||
-    normalizedItems.length < 1 ||
-    normalizedItems.length > 100 ||
-    normalizedItems.some((item) =>
+    validItems.length < 1 ||
+    validItems.length > 100 ||
+    normalizedItems.length !== validItems.length ||
+    validItems.some((item) =>
       !item ||
       !item.description ||
       item.description.length > 5000 ||
@@ -170,15 +223,40 @@ router.post('/', auth, async (req, res) => {
       !Number.isFinite(item.unitPrice) ||
       item.unitPrice < 0 ||
       item.unit.length > 30 ||
-      !Number.isFinite(item.discountPercentage) ||
-      item.discountPercentage < 0 ||
-      item.discountPercentage > 100 ||
+      item.categoryId.length > 120 ||
+      !['standard', 'supply-installation', 'wall-preparation'].includes(item.pricingMode) ||
+      !['simple', 'detailed', 'per-sqm', 'fixed'].includes(item.pricingMethod) ||
+      !['unit', 'fixed'].includes(item.pricingType) ||
+      !['supply-and-installation', 'installation-only', 'supply-only'].includes(item.supplyMode) ||
+      (item.pricingMode === 'standard' && item.pricingMethod !== 'simple') ||
+      (item.pricingMode === 'standard' && item.pricingType !== 'unit') ||
+      (item.pricingMode === 'supply-installation' && !['simple', 'detailed'].includes(item.pricingMethod)) ||
+      (item.pricingMode === 'wall-preparation' && !['per-sqm', 'fixed'].includes(item.pricingMethod)) ||
+      !Number.isFinite(item.fixedTotal) ||
+      item.fixedTotal < 0 ||
+      !Number.isFinite(item.labourCost) ||
+      item.labourCost < 0 ||
+      !item.materialsInputValid ||
+      !item.materialsRowsValid ||
+      item.materialsInputCount > 100 ||
+      (item.materials.length === 0 && item.pricingMode === 'supply-installation' && item.pricingMethod === 'detailed' && item.supplyMode === 'supply-only') ||
+      item.materials.some((material) => material.name.length > 120) ||
+      (item.pricingMode === 'standard' && !item.unitPriceInputValid) ||
+      (item.pricingMode === 'wall-preparation' && item.pricingMethod === 'per-sqm' && !item.unitPriceInputValid) ||
+      (item.pricingMode === 'wall-preparation' && item.pricingMethod === 'fixed' && !item.fixedTotalInputValid) ||
+      (item.pricingMode === 'supply-installation' && item.pricingMethod === 'simple' && item.pricingType === 'unit' && !item.unitPriceInputValid) ||
+      (item.pricingMode === 'supply-installation' && item.pricingMethod === 'simple' && item.pricingType === 'fixed' && !item.fixedTotalInputValid) ||
+      (item.pricingMode === 'supply-installation' && item.pricingMethod === 'detailed' && !['supply-and-installation', 'installation-only', 'supply-only'].includes(item.supplyMode)) ||
       typeof item.isCustom !== 'boolean' ||
       (item.serviceId !== null && (typeof item.serviceId !== 'string' || !catalogServices.has(item.serviceId))) ||
       (item.serviceId && item.isCustom),
     ) ||
     !Number.isFinite(parsedAmount) ||
     parsedAmount < 1 ||
+    !Number.isFinite(parsedDepositAmount) ||
+    parsedDepositAmount < 0 ||
+    parsedDepositAmount > parsedAmount ||
+    remainingBalance < 0 ||
     (normalizedRequestId !== null && !mongoose.isValidObjectId(normalizedRequestId)) ||
     (idempotencyKey && !/^[a-f\d-]{16,128}$/i.test(idempotencyKey))
   ) {
@@ -207,6 +285,7 @@ router.post('/', auth, async (req, res) => {
       address: linkedRequest.address || '',
       wilaya: linkedRequest.wilaya || '',
       projectDetails: linkedRequest.projectDetails || '',
+      language: linkedRequest.language || 'fr',
     } : null
     const requestFingerprint = fingerprintPayload({
       clientId: String(clientId),
@@ -214,8 +293,9 @@ router.post('/', auth, async (req, res) => {
       issueDate: parsedIssueDate.toISOString(),
       dueDate: parsedDueDate?.toISOString() || null,
       description: normalizedDescription,
-      lineItems: normalizedItems,
+      lineItems: savedItems,
       paymentNotes: paymentNotes.trim(),
+      depositAmount: parsedDepositAmount,
     })
     if (idempotencyKey) {
       const priorInvoice = await Invoice.findOne({ idempotencyKey })
@@ -244,12 +324,14 @@ router.post('/', auth, async (req, res) => {
       issueDate: parsedIssueDate,
       dueDate: parsedDueDate,
       description: normalizedDescription,
-      lineItems: normalizedItems,
+      lineItems: savedItems,
       subtotal,
-      discountTotal,
       amount: parsedAmount,
+      depositAmount: parsedDepositAmount,
+      remainingBalance,
       paymentNotes: paymentNotes.trim(),
       request: normalizedRequestId,
+      requestLanguage: linkedRequest?.language || 'fr',
       requestSnapshot,
       idempotencyKey: idempotencyKey || undefined,
       requestFingerprint,
@@ -265,8 +347,9 @@ router.post('/', auth, async (req, res) => {
         issueDate: parsedIssueDate?.toISOString(),
         dueDate: parsedDueDate?.toISOString() || null,
         description: normalizedDescription,
-        lineItems: normalizedItems,
+        lineItems: savedItems,
         paymentNotes: typeof paymentNotes === 'string' ? paymentNotes.trim() : '',
+        depositAmount: parsedDepositAmount,
       })) {
         await priorInvoice.populate('client', 'firstName lastName phone email address')
         return res.status(200).json({ invoice: priorInvoice })

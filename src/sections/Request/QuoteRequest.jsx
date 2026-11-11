@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowLeft, ArrowRight } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Languages } from 'lucide-react'
 import Footer from '@/components/Footer/Footer'
 import Navbar from '@/components/Navbar/navbar'
 import ProgressSteps from '@/components/default/ProgressSteps'
@@ -8,6 +8,7 @@ import QuoteRequestSuccess from '@/components/default/QuoteRequestSuccess'
 import { apiFetch } from '@/lib/api'
 import {
   estimatorCategories,
+  getDefaultIncludedFinishIds,
   getEstimateLines,
   isValidEstimateMeasurement,
   propertyTypes,
@@ -18,14 +19,7 @@ import RequestSummary from './RequestSummary'
 import RoomPlanning from './RoomPlanning'
 import { createQuoteRequestPayload } from './quoteRequestPayload'
 import { withAutoNames } from './roomPlanningUtils'
-
-const steps = [
-  { title: 'Vos coordonnées', shortTitle: 'Coordonnées' },
-  { title: 'Vos pièces', shortTitle: 'Pièces' },
-  { title: 'Zones à rénover', shortTitle: 'Zones' },
-  { title: 'Finitions', shortTitle: 'Finitions' },
-  { title: 'Récapitulatif', shortTitle: 'Récapitulatif' },
-]
+import { getTranslations } from '@/lib/translations'
 
 const initialValues = {
   firstName: '',
@@ -47,7 +41,9 @@ const QuoteRequest = () => {
   const [values, setValues] = useState(initialValues)
   const [areas, setAreas] = useState({})
   const [measurementMode, setMeasurementMode] = useState('')
-  const [rooms, setRooms] = useState([{ id: 'room-1', type: 'chambre', name: 'Chambre 1', surfaceSqm: '' }])
+  const [serviceType, setServiceType] = useState('supply-and-installation')
+  const [locale, setLocale] = useState('fr')
+  const [rooms, setRooms] = useState([{ id: 'room-1', type: 'chambre', name: locale === 'ar' ? 'غرفة 1' : 'Chambre 1', surfaceSqm: '' }])
   const [roomCounts, setRoomCounts] = useState({ chambre: '', salon: '', cuisine: '', 'salle-de-bain': '', autre: '', otherType: '' })
   const [preferredAvailability, setPreferredAvailability] = useState('')
   const [currentStep, setCurrentStep] = useState(1)
@@ -60,20 +56,22 @@ const QuoteRequest = () => {
   const [isEditingSentRequest, setIsEditingSentRequest] = useState(false)
   const [editSession, setEditSession] = useState(null)
   const [attemptedNext, setAttemptedNext] = useState(false)
+  const [validationFocusKey, setValidationFocusKey] = useState(0)
   const formRef = useRef(null)
+  const requestSummaryRef = useRef(null)
+  const text = useMemo(() => getTranslations(locale), [locale])
   const previousStepRef = useRef(currentStep)
   const submissionLockRef = useRef(false)
   const submissionKeyRef = useRef(createSubmissionKey())
 
   const contactErrors = useMemo(() => ({
-    lastName: values.lastName.trim() ? '' : 'Le nom est requis.',
-    firstName: values.firstName.trim() ? '' : 'Le prénom est requis.',
+    lastName: values.lastName.trim() ? '' : (locale === 'ar' ? 'هذا الحقل إجباري.' : 'Ce champ est obligatoire.'),
+    firstName: values.firstName.trim() ? '' : (locale === 'ar' ? 'هذا الحقل إجباري.' : 'Ce champ est obligatoire.'),
     phone: /^\d{10}$/.test(values.phone.replace(/\s/g, ''))
       ? ''
-      : 'Saisissez un numéro de 10 chiffres.',
-    wilaya: values.wilaya.trim() ? '' : 'Indiquez votre wilaya ou votre ville.',
-    address: measurementMode === 'visit' && !values.address.trim() ? 'Indiquez votre adresse ou votre quartier.' : '',
-  }), [values, measurementMode])
+      : (locale === 'ar' ? 'أدخل رقم هاتف مكونًا من 10 أرقام.' : 'Saisissez un numéro de 10 chiffres.'),
+    wilaya: values.wilaya.trim() ? '' : (locale === 'ar' ? 'هذا الحقل إجباري.' : 'Ce champ est obligatoire.'),
+  }), [values, locale])
   const isContactValid = !Object.values(contactErrors).some(Boolean)
 
   // Total des surfaces des pièces (utilisé pour les catégories choisies à l'étape 3)
@@ -111,8 +109,15 @@ const QuoteRequest = () => {
     room.surfaceSqm === '' || room.surfaceSqm == null || isValidEstimateMeasurement('sqm', room.surfaceSqm)
   ))
   const hasRoomCounts = Object.entries(roomCounts).some(([key, count]) => key !== 'otherType' && Number(count) > 0)
+  const roomCountsValid = Object.entries(roomCounts)
+    .filter(([key]) => key !== 'otherType')
+    .every(([, count]) => {
+      if (count === '' || count == null) return true
+      const parsed = Number(count)
+      return Number.isInteger(parsed) && parsed >= 0 && parsed <= 100
+    })
   const otherRoomTypeValid = Number(roomCounts.autre) <= 0 || Boolean(roomCounts.otherType?.trim())
-  const unknownRoomsValid = hasRoomCounts && otherRoomTypeValid
+  const unknownRoomsValid = hasRoomCounts && roomCountsValid && otherRoomTypeValid
   const isPropertyTypeValid = propertyTypes.some((item) => item.value === values.propertyType)
   const isEstimateValid = Boolean(measurementMode) && isPropertyTypeValid && (
     measurementMode === 'known' ? knownRoomsValid
@@ -120,19 +125,31 @@ const QuoteRequest = () => {
         : Boolean(values.address.trim() && preferredAvailability.trim())
   )
   const selectedCategoryCount = estimatorCategories.filter(({ id }) => areas[id]).length
-  const categoriesError = selectedCategoryCount > 0 ? '' : 'Sélectionnez au moins une zone à rénover.'
+  const categoriesError = selectedCategoryCount > 0 ? '' : (locale === 'ar' ? 'اختر منطقة واحدة على الأقل لإعادة التجديد.' : 'Sélectionnez au moins une zone à rénover.')
   const areCategoriesValid = !categoriesError
   const finishErrors = estimatorCategories.reduce((errors, category) => {
     if (!areas[category.id]) return errors
     const selectedFinishIds = areas[category.id].finishIds || []
     const allFinishesExist = selectedFinishIds.length > 0 &&
       selectedFinishIds.every((finishId) => category.finishes.some((finish) => finish.serviceId === finishId))
-    if (!allFinishesExist) errors[category.id] = 'Choisissez au moins une finition pour cette catégorie.'
+    if (!allFinishesExist) {
+      errors[category.id] = {
+        type: 'finish',
+        message: locale === 'ar'
+          ? 'اختر تشطيبًا واحدًا على الأقل لهذه الفئة.'
+          : 'Choisissez au moins une finition pour cette catégorie.',
+      }
+    } else if (measurementMode === 'known') {
+      const finishId = selectedFinishIds.find((id) => (
+        !(areas[category.id].finishRoomIds?.[id] || []).some((roomId) => rooms.some((room) => room.id === roomId))
+      ))
+      if (finishId) errors[category.id] = { type: 'room', finishId, message: text.validation.finishRoom }
+    }
     return errors
   }, {})
   const areFinishesValid = Object.keys(finishErrors).length === 0
 
-  const estimateLines = getEstimateLines(areas)
+  const estimateLines = getEstimateLines(areas, rooms)
   const estimatedTotalDA = estimateLines.reduce((total, line) => total + (line.subtotalDA || 0), 0)
   const estimateNeedsQuote = estimateLines.some((line) => line.quoteRequired)
 
@@ -145,9 +162,29 @@ const QuoteRequest = () => {
   }, [currentStep])
 
   useEffect(() => {
-    if (!attemptedNext) return
-    document.querySelector('[data-focus-invalid="true"], input[aria-invalid="true"]')?.focus()
-  }, [attemptedNext, currentStep])
+    if (!attemptedNext || !validationFocusKey) return
+    const invalidField = formRef.current?.querySelector(
+      '[data-focus-invalid="true"], input[aria-invalid="true"], button[aria-invalid="true"]',
+    )
+    if (!invalidField) return
+    invalidField.scrollIntoView({
+      behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+      block: 'center',
+    })
+    invalidField.focus({ preventScroll: true })
+  }, [attemptedNext, currentStep, validationFocusKey])
+
+  useEffect(() => {
+    if (!isViewingRequest) return
+    const summary = requestSummaryRef.current
+    if (!summary) return
+
+    summary.scrollIntoView({
+      behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+      block: 'start',
+    })
+    summary.focus({ preventScroll: true })
+  }, [isViewingRequest])
 
   const updateField = (event) => {
     const { name, value } = event.target
@@ -167,7 +204,7 @@ const QuoteRequest = () => {
       return {
         ...current,
         [categoryId]: {
-          finishIds: [],
+          finishIds: [...new Set(getDefaultIncludedFinishIds(categoryId))],
           ...areaQuantities,
         },
       }
@@ -182,15 +219,33 @@ const QuoteRequest = () => {
   }
 
   const updateRooms = (nextRooms) => {
-    setRooms(withAutoNames(nextRooms))
+    const updatedRooms = withAutoNames(nextRooms)
+    const roomIds = new Set(updatedRooms.map((room) => room.id))
+    setRooms(updatedRooms)
+    setAreas((current) => Object.fromEntries(Object.entries(current).map(([categoryId, area]) => [
+      categoryId,
+      {
+        ...area,
+        finishRoomIds: Object.fromEntries(Object.entries(area.finishRoomIds || {}).map(([finishId, selectedRoomIds]) => [
+          finishId,
+          selectedRoomIds.filter((roomId) => roomIds.has(roomId)),
+        ])),
+      },
+    ])))
   }
 
   const handleNext = () => {
     setAttemptedNext(true)
-    if (currentStep === 1 && !isContactValid) return
-    if (currentStep === 2 && !isEstimateValid) return
-    if (currentStep === 3 && !areCategoriesValid) return
-    if (currentStep === 4 && !areFinishesValid) return
+    const isCurrentStepValid = {
+      1: isContactValid,
+      2: isEstimateValid,
+      3: areCategoriesValid,
+      4: areFinishesValid,
+    }[currentStep] ?? true
+    if (!isCurrentStepValid) {
+      setValidationFocusKey((key) => key + 1)
+      return
+    }
     setError('')
     setAttemptedNext(false)
     setCurrentStep((step) => Math.min(5, step + 1))
@@ -238,16 +293,16 @@ const QuoteRequest = () => {
       return
     }
 
-    if (!isContactValid) {
-      setError('Vérifiez vos coordonnées avant l’envoi.')
+    const invalidStep = !isContactValid ? 1
+      : !isEstimateValid ? 2
+        : !areCategoriesValid ? 3
+          : !areFinishesValid ? 4
+            : null
+    if (invalidStep) {
+      setError('')
       setAttemptedNext(true)
-      setCurrentStep(1)
-      return
-    }
-    if (!isEstimateValid || !areCategoriesValid || !areFinishesValid) {
-      setError('Vérifiez le type de bien, les pièces, les zones et les finitions avant l’envoi.')
-      setAttemptedNext(true)
-      setCurrentStep(!isEstimateValid ? 2 : !areCategoriesValid ? 3 : 4)
+      setCurrentStep(invalidStep)
+      setValidationFocusKey((key) => key + 1)
       return
     }
 
@@ -259,8 +314,9 @@ const QuoteRequest = () => {
         throw new Error('Impossible de retrouver cette demande. Veuillez envoyer une nouvelle estimation.')
       }
       const requestBody = createQuoteRequestPayload({
-        values, measurementMode, rooms, roomCounts, preferredAvailability,
+        values, measurementMode, serviceType, rooms, roomCounts, preferredAvailability,
         photos: [], estimateLines, estimatedTotalDA, estimateNeedsQuote,
+        locale,
       })
       const isEditing = isEditingSentRequest
       const response = await apiFetch(
@@ -277,7 +333,7 @@ const QuoteRequest = () => {
       )
       const result = await response.json()
       if (!response.ok) {
-        throw new Error(result.message || 'Impossible d’envoyer votre demande.')
+        throw new Error(result.message || (locale === 'ar' ? 'تعذر إرسال الطلب.' : 'Impossible d’envoyer votre demande.'))
       }
 
       if (!isEditing && !result.duplicate) {
@@ -300,7 +356,8 @@ const QuoteRequest = () => {
     setValues(initialValues)
     setAreas({})
     setMeasurementMode('')
-    setRooms([{ id: `room-${Date.now()}`, type: 'chambre', name: 'Chambre 1', surfaceSqm: '' }])
+    setServiceType('supply-and-installation')
+    setRooms([{ id: `room-${Date.now()}`, type: 'chambre', name: locale === 'ar' ? 'غرفة 1' : 'Chambre 1', surfaceSqm: '' }])
     setRoomCounts({ chambre: '', salon: '', cuisine: '', 'salle-de-bain': '', autre: '', otherType: '' })
     setPreferredAvailability('')
     setCurrentStep(1)
@@ -331,59 +388,78 @@ const QuoteRequest = () => {
     setCurrentStep(1)
   }
 
-  const visibleSteps = steps
+  const visibleSteps = text.steps
   const progressStep = currentStep
 
   return (
     <>
       <Navbar />
-      <main className="relative isolate min-h-[70vh] overflow-hidden bg-[var(--bg)] px-4 py-8 text-[var(--text)] sm:px-6 sm:py-12">
+      <main dir={locale === 'ar' ? 'rtl' : 'ltr'} className="admin-font relative isolate min-h-[70vh] overflow-hidden bg-[var(--bg)] px-4 pb-8 pt-3 text-[var(--text)] sm:px-6 sm:pb-12 sm:pt-5">
         <div
           aria-hidden="true"
           className="pointer-events-none absolute -right-36 -top-40 size-112 rounded-full bg-[var(--soft)]/40 blur-3xl"
         />
         <div className="relative mx-auto max-w-3xl">
+          <div className="mb-2 flex justify-end">
+            <div className="inline-flex items-center gap-1 rounded-full border border-[var(--surface-border)] bg-white p-1 shadow-sm">
+              <Languages size={18} className="mx-2 text-[var(--primary)]" aria-hidden="true" />
+              {['fr', 'ar'].map((code) => (
+                <button
+                  key={code}
+                  type="button"
+                  onClick={() => setLocale(code)}
+                  aria-pressed={locale === code}
+                  aria-label={code === 'fr' ? 'Afficher le formulaire en français' : 'عرض النموذج باللغة العربية'}
+                  className={`min-h-10 rounded-full px-3 text-sm font-semibold transition-colors ${locale === code ? 'bg-[var(--primary)] text-white' : 'text-[var(--text)] hover:bg-[var(--bg)]'}`}
+                >
+                  {code === 'fr' ? 'Français' : 'العربية'}
+                </button>
+              ))}
+            </div>
+          </div>
           <Link
             to="/"
-            className="inline-flex min-h-12 items-center gap-2 rounded-full px-3 py-2 text-sm font-semibold text-[var(--primary)] transition hover:bg-white hover:text-[var(--text)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] motion-reduce:transition-none"
-          >
+            className="inline-flex min-h-12 items-center gap-2 rounded-full px-3 py-2 text-sm font-semibold text-[var(--primary)] transition hover:bg-white hover:text-[var(--text)]
+ focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] motion-reduce:transition-none"          >
             <ArrowLeft size={16} aria-hidden="true" />
-            Retour à l’accueil
+            {text.buttons.home}
           </Link>
 
-          <header className="mb-6 mt-5 sm:mb-8 sm:mt-6">
+          <header className="mb-6 mt-2 sm:mb-8 sm:mt-3">
             <h1 className="text-3xl font-bold tracking-tight text-[var(--primary)] sm:text-4xl">
-              Demande de devis
+              {locale === 'ar' ? 'طلب عرض سعر' : 'Demande de devis'}
             </h1>
             <p className="mt-2 text-sm leading-6 text-[var(--muted-text)]">
-              Décrivez votre projet pour recevoir une estimation adaptée.
+              {text.contact.helper}
             </p>
           </header>
 
           {(!isSent || isEditingSentRequest) && (
-            <ProgressSteps steps={visibleSteps} currentStep={progressStep} />
+            <ProgressSteps steps={visibleSteps} currentStep={progressStep} locale={locale} />
           )}
 
           {isSent && !isEditingSentRequest ? (
             isViewingRequest ? (
-              <div className="space-y-6">
+              <div ref={requestSummaryRef} tabIndex={-1} className="scroll-mt-6 space-y-6 focus:outline-none">
                 <RequestSummary
                   values={values}
                   estimateLines={estimateLines}
                   estimatedTotalDA={estimatedTotalDA}
                   estimateNeedsQuote={estimateNeedsQuote}
                   measurementMode={measurementMode}
+                  serviceType={serviceType}
                   rooms={rooms}
                   roomCounts={roomCounts}
                   preferredAvailability={preferredAvailability}
+                  t={text}
                   onEdit={editStep}
                 />
                 <div className="flex flex-col gap-3 border-t border-[var(--surface-border)] pt-5 sm:flex-row sm:justify-between">
-                  <button type="button" onClick={startEditingSentRequest} className={secondaryButtonClass}>
-                    Modifier ma demande
+                  <button type="button" onClick={startEditingSentRequest} className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border border-[#52b6d7] bg-[#001B48] px-5 py-3 font-bold text-white shadow-sm transition hover:border-[#018ABE] hover:bg-[#144887] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#018ABE] focus-visible:ring-offset-2">
+                    {locale === 'ar' ? 'تعديل طلبي' : 'Modifier ma demande'}
                   </button>
                   <button type="button" onClick={resetRequest} className={primaryButtonClass}>
-                    Nouvelle estimation
+                    {text.success.newEstimate}
                   </button>
                 </div>
               </div>
@@ -391,6 +467,7 @@ const QuoteRequest = () => {
               <QuoteRequestSuccess
                 duplicate={isDuplicateSubmission}
                 previouslyReceived={isSubmissionReplay}
+                t={text}
                 onViewRequest={() => setIsViewingRequest(true)}
                 onSendAnother={resetRequest}
               />
@@ -410,23 +487,25 @@ const QuoteRequest = () => {
                 {currentStep === 1 && (
                   <section aria-labelledby="contact-step-title">
                     <h2 id="contact-step-title" className="mb-5 text-lg font-bold text-[var(--primary)]">
-                      Vos coordonnées
+                      {text.contact.title}
                     </h2>
                     <ContactDetails
                       values={values}
                       onChange={updateField}
                       errors={attemptedNext ? contactErrors : {}}
+                      t={text}
                     />
                   </section>
                 )}
 
                 {currentStep === 2 && (
                   <section aria-labelledby="project-step-title">
-                    <h2 id="project-step-title" className="sr-only">Vos pièces</h2>
+                    <h2 id="project-step-title" className="sr-only">{text.project.measurementPrompt}</h2>
                     <RoomPlanning
                       values={values}
                       onChange={updateField}
                       measurementMode={measurementMode}
+                      serviceType={serviceType}
                       onMeasurementModeChange={setMeasurementMode}
                       rooms={rooms}
                       onRoomsChange={updateRooms}
@@ -437,13 +516,38 @@ const QuoteRequest = () => {
                       projectDetails={values.projectDetails}
                       onProjectDetailsChange={(projectDetails) => setValues((current) => ({ ...current, projectDetails }))}
                       showErrors={attemptedNext}
+                      t={text}
                     />
+                    <fieldset className="mt-6 rounded-xl border border-[var(--surface-border)] bg-[var(--bg)]/50 p-4 sm:p-5">
+                      <legend className="px-1 text-base font-bold text-[var(--primary)]">{text.project.serviceTypeTitle}</legend>
+                      <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                        {[
+                          ['supply-and-installation', text.project.serviceTypeOptions.supplyAndInstallation, text.project.serviceTypeOptions.supplyAndInstallationDescription],
+                          ['installation-only', text.project.serviceTypeOptions.installationOnly, text.project.serviceTypeOptions.installationOnlyDescription],
+                        ].map(([value, title, description]) => (
+                          <label key={value} className={`flex min-h-20 cursor-pointer items-start gap-3 rounded-xl border-2 p-3 transition ${serviceType === value ? 'border-[#947A4A] bg-[#F7F2E9] shadow-[0_0_0_2px_rgba(148,122,74,0.12)]' : 'border-[var(--surface-border)] bg-white hover:border-[#947A4A]'}`}>
+                            <input
+                              type="radio"
+                              name="serviceType"
+                              value={value}
+                              checked={serviceType === value}
+                              onChange={() => setServiceType(value)}
+                              className="mt-1 size-5 shrink-0 accent-[#947A4A]"
+                            />
+                            <span className="min-w-0">
+                              <span className="block text-sm font-bold text-[#725B35]">{title}</span>
+                              <span className="mt-1 block text-xs leading-5 text-[var(--muted-text)]">{description}</span>
+                            </span>
+                          </label>
+                        ))}
+                      </div>
+                    </fieldset>
                   </section>
                 )}
 
                 {currentStep === 3 && (
                   <section aria-labelledby="category-step-title">
-                    <h2 id="category-step-title" className="sr-only">Zones à rénover</h2>
+                    <h2 id="category-step-title" className="sr-only">{locale === 'ar' ? 'المناطق' : 'Zones à rénover'}</h2>
                     <ProjectDetails
                       values={values}
                       onChange={updateField}
@@ -453,6 +557,7 @@ const QuoteRequest = () => {
                       showSelectionError={attemptedNext}
                       errors={{ categories: categoriesError }}
                       mode="categories"
+                      t={text}
                     />
                   </section>
                 )}
@@ -460,7 +565,7 @@ const QuoteRequest = () => {
                 {currentStep === 4 && (
                   <section aria-labelledby="finish-step-title">
                     <h2 id="finish-step-title" className="mb-5 text-lg font-bold text-[var(--primary)]">
-                      Choisissez vos finitions
+                      {text.project.finishTitle}
                     </h2>
                     <ProjectDetails
                       values={values}
@@ -471,7 +576,10 @@ const QuoteRequest = () => {
                       showSelectionError={attemptedNext}
                       errors={{ finishes: finishErrors }}
                       mode="finishes"
+                      rooms={rooms}
+                      measurementMode={measurementMode}
                       showQuoteNotice={measurementMode !== 'known'}
+                      t={text}
                     />
                   </section>
                 )}
@@ -482,11 +590,13 @@ const QuoteRequest = () => {
                     estimateLines={estimateLines}
                     estimatedTotalDA={estimatedTotalDA}
                     estimateNeedsQuote={estimateNeedsQuote}
-                      measurementMode={measurementMode}
-                      rooms={rooms}
-                      roomCounts={roomCounts}
-                          preferredAvailability={preferredAvailability}
-                      onEdit={editStep}
+                    measurementMode={measurementMode}
+                    serviceType={serviceType}
+                    rooms={rooms}
+                    roomCounts={roomCounts}
+                    preferredAvailability={preferredAvailability}
+                    onEdit={editStep}
+                    t={text}
                   />
                 )}
               </div>
@@ -497,27 +607,77 @@ const QuoteRequest = () => {
                 </p>
               )}
 
-              <div className="mt-7 flex flex-col-reverse gap-3 border-t border-[var(--surface-border)] pt-5 sm:flex-row sm:items-center sm:justify-between">
-                {currentStep > 1 ? (
-                  <button type="button" onClick={handleBack} className={secondaryButtonClass}>
-                    <ArrowLeft size={17} aria-hidden="true" />
-                    {currentStep === 5 ? 'Modifier ma demande' : 'Retour'}
-                  </button>
-                ) : <span />}
 
-                {currentStep < 5 ? (
-                  <button type="button" onClick={handleNext} className={primaryButtonClass}>
-                    Suivant
-                    <ArrowRight size={17} aria-hidden="true" />
+              <div
+                className={`mt-7 flex flex-col-reverse gap-3 border-t border-[var(--surface-border)] pt-5 sm:flex-row sm:items-center sm:justify-between ${
+                  locale === 'ar' ? 'sm:flex-row-reverse' : ''
+                }`}
+              >
+                {/* Previous button */}
+                {currentStep > 1 ? (
+                  <button
+                    type="button"
+                    onClick={handleBack}
+                    className={`${secondaryButtonClass} w-full sm:w-auto`}
+                  >
+                    {locale === 'ar' ? (
+                      <>
+                        {currentStep === 5 ? text.buttons.edit : text.buttons.back}
+                        <ArrowRight size={19} aria-hidden="true" />
+                      </>
+                    ) : (
+                      <>
+                        <ArrowLeft size={19} aria-hidden="true" />
+                        {currentStep === 5 ? text.buttons.edit : text.buttons.back}
+                      </>
+                    )}
                   </button>
                 ) : (
-                  <button type="submit" disabled={isSubmitting} className={primaryButtonClass}>
+                  <span />
+                )}
+
+                {/* Next / Submit button */}
+                {currentStep < 5 ? (
+                  <button
+                    type="button"
+                    onClick={handleNext}
+                    className={`${primaryButtonClass} w-full sm:w-auto sm:min-w-[190px] sm:justify-center sm:px-8 sm:py-4`}
+                  >
+                    {locale === 'ar' ? (
+                      <>
+                        <ArrowLeft size={19} aria-hidden="true" />
+                        {text.buttons.next}
+                      </>
+                    ) : (
+                      <>
+                        {text.buttons.next}
+                        <ArrowRight size={19} aria-hidden="true" />
+                      </>
+                    )}
+                  </button>
+                ) : (
+                  <button
+                    type="submit"
+                    disabled={isSubmitting}
+                    className={`${primaryButtonClass} w-full sm:w-auto sm:min-w-[190px] sm:justify-center sm:px-8 sm:py-4`}
+                  >
                     {isSubmitting
-                      ? (isEditingSentRequest ? 'Mise à jour en cours…' : 'Envoi en cours…')
-                      : (isEditingSentRequest ? 'Enregistrer les modifications' : 'Oui, confirmer et envoyer')}
+                      ? isEditingSentRequest
+                        ? text.ui.updateInProgress
+                        : text.buttons.sending
+                      : isEditingSentRequest
+                        ? text.buttons.save
+                        : text.buttons.confirm}
+
+                    {locale === 'ar' ? (
+                      <ArrowLeft size={19} aria-hidden="true" />
+                    ) : (
+                      <ArrowRight size={19} aria-hidden="true" />
+                    )}
                   </button>
                 )}
               </div>
+
             </form>
           )}
         </div>

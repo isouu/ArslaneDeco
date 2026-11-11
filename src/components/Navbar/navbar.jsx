@@ -7,7 +7,6 @@ import Sidebar from './Sidebar'
 const navItems = [
   { label: 'Accueil', link: '/#home' },
   { label: 'Prestations', link: '/#services' },
-  { label: 'Projets', link: '/#projects' },
   { label: 'À propos', link: '/#about' },
   { label: 'Demander un devis', link: '/demander-un-devis' },
 ]

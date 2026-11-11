@@ -1,6 +1,8 @@
-const ProgressSteps = ({ steps, currentStep }) => (
+const ProgressSteps = ({ steps, currentStep, locale = 'fr' }) => (
   <ol
-    aria-label={`Étapes de la demande de devis, étape ${currentStep} sur ${steps.length}`}
+    aria-label={locale === 'ar'
+      ? `خطوات طلب عرض السعر، الخطوة ${currentStep} من ${steps.length}`
+      : `Étapes de la demande de devis, étape ${currentStep} sur ${steps.length}`}
     aria-live="polite"
     className="mx-auto mb-5 flex w-full max-w-2xl items-center gap-1 py-2 sm:mb-6 sm:gap-3"
   >
@@ -12,7 +14,9 @@ const ProgressSteps = ({ steps, currentStep }) => (
       return (
         <li
           key={step.title}
-          aria-label={`Étape ${number} : ${step.title}${isComplete ? ', terminée' : isCurrent ? ', en cours' : ''}`}
+          aria-label={locale === 'ar'
+            ? `الخطوة ${number}: ${step.title}${isComplete ? '، مكتملة' : isCurrent ? '، جارية' : ''}`
+            : `Étape ${number} : ${step.title}${isComplete ? ', terminée' : isCurrent ? ', en cours' : ''}`}
           aria-current={isCurrent ? 'step' : undefined}
           className="flex min-w-0 flex-1 flex-col"
         >

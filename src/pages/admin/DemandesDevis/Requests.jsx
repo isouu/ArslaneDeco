@@ -2,43 +2,20 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import {
   AlertTriangle,
-  Building2,
-  CalendarClock,
   Check,
   ChevronDown,
   ChevronUp,
   Copy,
   Inbox,
   LoaderCircle,
-  MapPin,
-  Phone,
-  Ruler,
   Search,
 } from 'lucide-react'
 import { apiFetch, clearAuthToken } from '@/lib/api'
 import { propertyTypes } from '@/lib/estimatorCatalog'
 
-/*
-  Palette : #001B48 · #02457A · #018ABE · #97CADB · #D6E8EE
-  navy = #001B48 | deep = #02457A | blue = #018ABE | sky = #97CADB | mist = #D6E8EE
-*/
 
 const formatDate = (date) =>
   new Intl.DateTimeFormat('fr-FR', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(date))
-
-const identityTints = [
-  { backgroundColor: '#001B48', color: '#FFFFFF' },
-  { backgroundColor: '#02457A', color: '#FFFFFF' },
-  { backgroundColor: '#018ABE', color: '#FFFFFF' },
-]
-const identityTint = (seed = '') => {
-  let hash = 0
-  for (const char of seed) hash = (hash * 31 + char.charCodeAt(0)) % 997
-  return identityTints[hash % identityTints.length]
-}
-
-const getInitials = (firstName = '', lastName = '') =>
-  `${firstName.charAt(0)}${lastName.charAt(0)}`.toUpperCase() || '?'
 
 const roomLabels = {
   chambre: 'Chambre',
@@ -48,32 +25,19 @@ const roomLabels = {
   autre: 'Autre',
 }
 
-const IconDisc = ({ icon: Icon }) => (
-  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#D6E8EE] text-[#02457A] ring-1 ring-[#97CADB] transition-transform duration-200 group-hover:scale-105">
-    <Icon size={18} strokeWidth={1.9} aria-hidden="true" />
-  </span>
-)
-
-const InfoCell = ({ icon, label, sub, action, children }) => (
-  <div className="group flex min-w-0 items-center gap-3.5 p-4 transition-colors hover:bg-[#D6E8EE]/40">
-    <IconDisc icon={icon} />
-    <div className="min-w-0 flex-1">
-      <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#018ABE]">{label}</p>
-      <div className="truncate text-sm font-semibold text-[#001B48]">{children}</div>
-      {sub && <p className="mt-0.5 truncate text-xs text-[#02457A]">{sub}</p>}
-    </div>
-    {action}
-  </div>
-)
+const includedServiceIds = ['fourniture', 'preparation-murs']
 
 const focusRing =
   'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#018ABE]'
-const mainServiceBadgeClass =
-  'inline-flex items-center rounded-full bg-[#02457A] px-3.5 py-1.5 text-xs font-semibold leading-5 text-white shadow-sm'
-const finishBadgeClass =
-  'inline-flex items-center rounded-xl border border-[#97CADB] bg-[#D6E8EE] px-3 py-1.5 text-xs font-semibold leading-5 text-[#001B48]'
-const serviceDetailBadgeClass =
-  'inline-flex items-center rounded-xl border border-[#97CADB]/70 bg-white px-3 py-1.5 text-xs font-medium leading-5 text-[#02457A]'
+
+const Field = ({ label, children }) => (
+  <div className="min-w-0">
+    <p className="text-xs text-slate-500">{label}</p>
+    <div className="mt-0.5 truncate text-sm font-semibold text-slate-900">{children}</div>
+  </div>
+)
+
+const Empty = () => <span className="font-normal text-slate-400">—</span>
 
 const Requests = () => {
   const [requests, setRequests] = useState([])
@@ -136,7 +100,7 @@ const Requests = () => {
       }
       const result = await response.json()
       if (!response.ok) throw new Error(result.message || 'Impossible de marquer la demande comme lue.')
-      setRequests((current) => current.map((item) => item._id === request._id ? result.request : item))
+      setRequests((current) => current.map((item) => (item._id === request._id ? result.request : item)))
       window.dispatchEvent(new CustomEvent('admin:request-updated', { detail: result.request }))
     } catch (requestError) {
       setError(requestError.message || 'Impossible de joindre le serveur.')
@@ -154,9 +118,11 @@ const Requests = () => {
     setReviewingDuplicateId(requestId)
     setError('')
     try {
-      const response = await apiFetch(`/api/requests/${requestId}/duplicate-review`, {
-        method: 'PATCH',
-      }, { authenticated: true })
+      const response = await apiFetch(
+        `/api/requests/${requestId}/duplicate-review`,
+        { method: 'PATCH' },
+        { authenticated: true },
+      )
       if (response.status === 401) {
         clearAuthToken()
         navigate('/login', { replace: true })
@@ -164,7 +130,7 @@ const Requests = () => {
       }
       const result = await response.json()
       if (!response.ok) throw new Error(result.message || 'Impossible de mettre à jour le signalement.')
-      setRequests((current) => current.map((request) => request._id === requestId ? result.request : request))
+      setRequests((current) => current.map((request) => (request._id === requestId ? result.request : request)))
       window.dispatchEvent(new CustomEvent('admin:request-updated', { detail: result.request }))
     } catch (requestError) {
       setError(requestError.message || 'Impossible de joindre le serveur.')
@@ -192,7 +158,7 @@ const Requests = () => {
     const updateRequest = (event) => {
       const incoming = event.detail
       if (!incoming?._id) return
-      setRequests((current) => current.map((request) => request._id === incoming._id ? incoming : request))
+      setRequests((current) => current.map((request) => (request._id === incoming._id ? incoming : request)))
     }
     window.addEventListener('admin:request-created', addRequest)
     window.addEventListener('admin:request-updated', updateRequest)
@@ -214,136 +180,176 @@ const Requests = () => {
     )
   }, [requests, query])
 
+  const unreadCount = requests.filter((request) => !request.isRead).length
   const countLabel = `${visibleRequests.length} demande${visibleRequests.length > 1 ? 's' : ''}`
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6 text-[#001B48]">
+    <div className="mx-auto max-w-5xl space-y-6 text-slate-900">
       {/* En-tête */}
-      <header className="flex flex-col justify-between gap-5 rounded-3xl bg-gradient-to-br from-[#001B48] via-[#02457A] to-[#018ABE] p-6 text-white shadow-lg shadow-[#001B48]/20 sm:flex-row sm:items-center sm:p-8">
+      <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Demandes de devis</h1>
-          <p className="mt-2 max-w-xl text-sm leading-6 text-[#D6E8EE]">
-            Retrouvez les coordonnées et les besoins de vos clients au même endroit.
-          </p>
+          <h1 className="text-2xl font-bold tracking-tight text-[#001B48]">Demandes de devis</h1>
+          {!isLoading && !error && requests.length > 0 && (
+            <p className="mt-1 text-sm text-slate-600">
+              {requests.length} au total
+              {unreadCount > 0 && (
+                <>
+                  {' · '}
+                  <span className="font-semibold text-[#018ABE]">
+                    {unreadCount} nouvelle{unreadCount > 1 ? 's' : ''}
+                  </span>
+                </>
+              )}
+            </p>
+          )}
         </div>
-        {!isLoading && !error && (
-          <div className="inline-flex items-center gap-3.5 rounded-2xl border border-white/20 bg-white/10 px-5 py-3 backdrop-blur-md">
-            <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#97CADB] text-[#001B48]">
-              <Inbox size={22} strokeWidth={2.2} aria-hidden="true" />
-            </span>
-            <span>
-              <span className="block text-2xl font-black leading-tight">{requests.length}</span>
-              <span className="block text-[11px] font-bold uppercase tracking-wider text-[#D6E8EE]">
-                demande{requests.length > 1 ? 's' : ''} reçue{requests.length > 1 ? 's' : ''}
-              </span>
-            </span>
-          </div>
-        )}
-      </header>
 
-      {/* Recherche */}
-      {!isLoading && requests.length > 0 && (
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <label className="relative block w-full sm:max-w-md">
+        {!isLoading && requests.length > 0 && (
+          <label className="relative block w-full sm:w-80">
             <span className="sr-only">Rechercher une demande</span>
             <Search
-              size={18}
-              className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-[#018ABE]"
+              size={16}
+              className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"
               aria-hidden="true"
             />
             <input
               type="search"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
-              placeholder="Nom, téléphone, wilaya..."
-              className={`h-12 w-full rounded-full border border-[#97CADB] bg-white pl-11 pr-4 text-sm text-[#001B48] shadow-sm transition-colors placeholder:text-[#02457A]/60 hover:border-[#018ABE] focus:border-[#018ABE] focus:outline-none focus:ring-4 focus:ring-[#018ABE]/15 ${focusRing}`}
+              placeholder="Nom, téléphone, wilaya…"
+              className={`h-10 w-full rounded-lg border border-slate-300 bg-white pl-10 pr-3 text-sm placeholder:text-slate-400 hover:border-slate-400 focus:border-[#018ABE] focus:outline-none focus:ring-2 focus:ring-[#018ABE]/20 ${focusRing}`}
             />
           </label>
-          <span className="text-sm font-medium text-[#02457A]" aria-live="polite">
-            Affichage de <span className="font-bold text-[#001B48]">{countLabel}</span>
-          </span>
-        </div>
+        )}
+      </header>
+
+      {query.trim() && visibleRequests.length > 0 && (
+        <p className="text-sm text-slate-600" aria-live="polite">
+          {countLabel} trouvée{visibleRequests.length > 1 ? 's' : ''}
+        </p>
       )}
 
       {/* États */}
       {error && (
-        <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-900">
+        <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-800">
           {error}
         </div>
       )}
       {isLoading && (
-        <div role="status" className="flex flex-col items-center rounded-2xl border border-[#D6E8EE] bg-white px-6 py-14 text-center text-sm font-medium text-[#02457A] shadow-sm">
-          <LoaderCircle size={24} className="mb-3 animate-spin text-[#018ABE]" aria-hidden="true" />
+        <div role="status" className="flex flex-col items-center rounded-xl border border-slate-200 bg-white px-6 py-12 text-sm text-slate-600">
+          <LoaderCircle size={22} className="mb-3 animate-spin text-slate-400" aria-hidden="true" />
           Chargement des demandes…
         </div>
       )}
       {!isLoading && !error && requests.length === 0 && (
-        <div className="flex flex-col items-center rounded-2xl border border-dashed border-[#97CADB] bg-white px-6 py-14 text-center text-sm text-[#02457A] shadow-sm">
-          <span className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-[#D6E8EE] text-[#02457A]"><Inbox size={22} aria-hidden="true" /></span>
-          <h2 className="text-base font-semibold text-[#001B48]">Aucune demande pour le moment</h2>
+        <div className="flex flex-col items-center rounded-xl border border-dashed border-slate-300 bg-white px-6 py-12 text-center">
+          <Inbox size={24} className="mb-3 text-slate-400" aria-hidden="true" />
+          <h2 className="text-base font-semibold text-slate-900">Aucune demande pour le moment</h2>
+          <p className="mt-1 text-sm text-slate-600">Les nouvelles demandes de devis apparaîtront ici.</p>
         </div>
       )}
       {!isLoading && requests.length > 0 && visibleRequests.length === 0 && (
-        <div className="flex flex-col items-center rounded-2xl border border-dashed border-[#97CADB] bg-white px-6 py-12 text-center text-sm text-[#02457A] shadow-sm">
-          <Search size={22} className="mb-3 text-[#018ABE]" aria-hidden="true" />
-          Aucune demande ne correspond à « <span className="font-semibold text-[#001B48]">{query.trim()}</span> ».
+        <div className="flex flex-col items-center rounded-xl border border-dashed border-slate-300 bg-white px-6 py-10 text-center text-sm text-slate-600">
+          <Search size={22} className="mb-3 text-slate-400" aria-hidden="true" />
+          Aucune demande ne correspond à « <span className="font-semibold text-slate-900">{query.trim()}</span> ».
         </div>
       )}
 
       {/* Liste */}
-      <ul className="space-y-5">
+      <ul className="space-y-4">
         {visibleRequests.map((request) => {
           const client = request.client
           const clientName = `${request.firstName} ${request.lastName}`
+          const clientInitials = `${request.firstName?.trim().charAt(0) || ''}${request.lastName?.trim().charAt(0) || ''}`.toLocaleUpperCase('fr-FR')
+          const frenchPropertyTypes = {
+            villa: 'Villa',
+            appartement: 'Appartement',
+            'local-commercial': 'Local commercial',
+            bureau: 'Bureau',
+          }
           const propertyLabel =
-            propertyTypes.find((item) => item.value === request.propertyType)?.label || request.propertyType
-          const hasLocation = Boolean(request.wilaya || request.address)
+            frenchPropertyTypes[request.propertyType] ||
+            propertyTypes.find((item) => item.value === request.propertyType)?.label ||
+            request.propertyType
           const measurementMode = request.measurementMode || (request.projectItems?.length ? 'known' : 'unknown')
+          const isVisitPending = request.status === 'visit_pending'
           const isExpanded = expandedRequestIds.has(request._id)
+
+          const projectItems = request.projectItems || []
+          const visibleProjectItems = projectItems.filter((item) => item.serviceId !== 'fourniture')
+          const legacyServices = (request.services || []).filter((service) => !/fourniture\s+et\s+pose/i.test(service))
+          const projectItemGroups = [
+            ...visibleProjectItems
+              .reduce((groups, item) => {
+                const categoryKey = item.categoryId || item.categoryLabel || 'other'
+                const group = groups.get(categoryKey)
+                if (group) {
+                  group.items.push(item)
+                } else {
+                  groups.set(categoryKey, {
+                    key: categoryKey,
+                    label: item.categoryLabel || item.categoryId || 'Autres services',
+                    items: [item],
+                  })
+                }
+                return groups
+              }, new Map())
+              .values(),
+          ].map((group) => {
+            const sharedValue = (key) => {
+              const value = group.items[0][key]
+              return value != null && group.items.every((item) => item[key] === value) ? value : null
+            }
+            return {
+              ...group,
+              sharedSurfaceSqm: sharedValue('surfaceSqm'),
+              sharedRoomCount: sharedValue('roomCount'),
+            }
+          })
 
           return (
             <li
               key={request._id}
-              className={`overflow-hidden rounded-2xl border bg-white shadow-sm transition-all duration-200 hover:shadow-lg hover:shadow-[#001B48]/10 ${
-                request.isRead ? 'border-[#D6E8EE] hover:border-[#97CADB]' : 'border-[#018ABE]/60 ring-1 ring-[#018ABE]/20'
+              className={`overflow-hidden rounded-xl border bg-white shadow-sm ${
+                request.isRead ? 'border-slate-200' : 'border-slate-200 border-l-4 border-l-[#018ABE]'
               }`}
             >
-              {/* En-tête de la carte */}
-              <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#D6E8EE] bg-gradient-to-r from-[#D6E8EE]/60 to-white p-5">
-                <div className="flex min-w-0 items-center gap-3.5">
+              {/* Ligne principale : qui, quand, statut, actions */}
+              <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 p-4 sm:p-5">
+                <div className="flex min-w-0 items-center gap-3">
                   <span
                     aria-hidden="true"
-                    style={identityTint(clientName)}
-                    className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-sm font-bold shadow-md ring-2 ring-white"
+                    className="grid size-11 shrink-0 place-items-center rounded-full border border-[#97CADB] bg-[#D6E8EE] text-sm font-bold text-[#001B48]"
                   >
-                    {getInitials(request.firstName, request.lastName)}
+                    {clientInitials || '—'}
                   </span>
                   <div className="min-w-0">
-                    <h2 className="truncate text-base font-bold tracking-tight text-[#001B48] sm:text-lg">{clientName}</h2>
-                    <p className="mt-1 inline-flex items-center gap-1.5 text-xs font-medium tabular-nums text-[#02457A]">
-                      <CalendarClock size={13} strokeWidth={1.8} className="text-[#018ABE]" aria-hidden="true" />
-                      {formatDate(request.createdAt)}
-                    </p>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h2 className="truncate text-lg font-bold text-[#001B48]">{clientName}</h2>
+                      {!request.isRead && (
+                        <span className="rounded-md bg-[#018ABE] px-2 py-0.5 text-xs font-semibold text-white">
+                          Nouvelle
+                        </span>
+                      )}
+                      {isVisitPending && (
+                        <span className="rounded-md bg-emerald-100 px-2 py-0.5 text-xs font-semibold text-emerald-800">
+                          Visite à organiser
+                        </span>
+                      )}
+                    </div>
+                    <p className="mt-0.5 text-xs text-slate-500 tabular-nums">{formatDate(request.createdAt)}</p>
                   </div>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
-                  {request.status === 'visit_pending' && (
-                    <span className="rounded-full bg-[#02457A] px-3 py-1.5 text-xs font-bold text-white">Visite à organiser</span>
-                  )}
-                  {!request.isRead && (
-                    <span className="rounded-full bg-[#018ABE] px-3 py-1.5 text-xs font-bold text-white shadow-sm">
-                      Nouvelle
-                    </span>
-                  )}
                   <button
                     type="button"
                     onClick={() => toggleRequest(request)}
                     disabled={markingReadId === request._id}
                     aria-expanded={isExpanded}
-                    className={`inline-flex h-10 items-center gap-2 rounded-xl border border-[#97CADB] bg-white px-3.5 text-xs font-semibold text-[#001B48] transition hover:border-[#018ABE] hover:bg-[#D6E8EE] disabled:opacity-60 ${focusRing}`}
+                    className={`inline-flex h-10 items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 text-sm font-medium text-slate-800 hover:bg-slate-50 disabled:opacity-60 ${focusRing}`}
                   >
-                    {markingReadId === request._id ? 'Ouverture…' : isExpanded ? 'Fermer' : 'Ouvrir'}
+                    {markingReadId === request._id ? 'Ouverture…' : isExpanded ? 'Masquer' : 'Voir le détail'}
                     {isExpanded ? <ChevronUp size={15} aria-hidden="true" /> : <ChevronDown size={15} aria-hidden="true" />}
                   </button>
                   <Link
@@ -354,130 +360,206 @@ const Requests = () => {
                       requestId: request._id,
                       projectItems: request.projectItems || [],
                     }}
-                    className={`inline-flex h-10 items-center justify-center rounded-xl bg-[#001B48] px-5 text-xs font-semibold tracking-wide text-white shadow-sm transition-all hover:bg-[#02457A] hover:shadow-md active:scale-[0.98] ${focusRing}`}
+                    className={`inline-flex h-10 items-center justify-center rounded-lg bg-[#001B48] px-4 text-sm font-semibold text-white hover:bg-[#02457A] ${focusRing}`}
                   >
                     Créer une facture
                   </Link>
                 </div>
-
-                {request.potentialDuplicate && (
-                  <div className="flex w-full flex-wrap items-center gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900">
-                    <AlertTriangle size={15} aria-hidden="true" />
-                    <span>Doublon potentiel · {request.duplicateAttemptCount || 1} signalement(s)</span>
-                    <button
-                      type="button"
-                      disabled={reviewingDuplicateId === request._id}
-                      onClick={() => markDuplicateReviewed(request._id)}
-                      className="rounded-lg bg-amber-900 px-2.5 py-1.5 text-white hover:bg-amber-800 disabled:opacity-60"
-                    >
-                      {reviewingDuplicateId === request._id ? 'Vérification…' : 'Marquer vérifiée'}
-                    </button>
-                  </div>
-                )}
               </div>
 
-              {/* Téléphone · Adresse · Bien */}
-              <div className="grid divide-y divide-[#D6E8EE] border-b border-[#D6E8EE] md:grid-cols-3 md:divide-x md:divide-y-0">
-                <InfoCell
-                  icon={Phone}
-                  label="Téléphone"
-                  action={
+              {/* Doublon potentiel */}
+              {request.potentialDuplicate && (
+                <div className="mx-4 mb-4 flex flex-wrap items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 sm:mx-5">
+                  <AlertTriangle size={16} aria-hidden="true" />
+                  <span className="font-medium">
+                    Doublon potentiel ({request.duplicateAttemptCount || 1} signalement
+                    {(request.duplicateAttemptCount || 1) > 1 ? 's' : ''})
+                  </span>
+                  <button
+                    type="button"
+                    disabled={reviewingDuplicateId === request._id}
+                    onClick={() => markDuplicateReviewed(request._id)}
+                    className={`ml-auto rounded-md bg-amber-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-800 disabled:opacity-60 ${focusRing}`}
+                  >
+                    {reviewingDuplicateId === request._id ? 'Vérification…' : 'Marquer comme vérifiée'}
+                  </button>
+                </div>
+              )}
+
+              {/* Infos clés : téléphone, lieu, bien */}
+              <div className="grid gap-4 border-t border-slate-200 bg-slate-50 px-4 py-4 sm:px-5 md:grid-cols-3">
+                <Field label="Téléphone">
+                  <span className="flex items-center gap-2">
+                    <a href={`tel:${request.phone}`} className="tabular-nums hover:text-[#018ABE] hover:underline">
+                      {request.phone}
+                    </a>
                     <button
                       type="button"
                       onClick={() => copyPhone(request.phone)}
-                      className={`inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border border-[#97CADB] bg-white px-2.5 text-xs font-medium text-[#02457A] transition-colors hover:bg-[#D6E8EE] ${focusRing}`}
                       aria-label={`Copier le numéro ${request.phone}`}
+                      className={`inline-flex h-7 shrink-0 items-center gap-1 rounded-md border border-slate-300 bg-white px-2 text-xs font-medium text-slate-700 hover:bg-slate-100 ${focusRing}`}
                     >
                       {copiedPhone === request.phone ? (
-                        <Check size={15} className="text-[#018ABE]" aria-hidden="true" />
+                        <Check size={13} className="text-emerald-600" aria-hidden="true" />
                       ) : (
-                        <Copy size={14} aria-hidden="true" />
+                        <Copy size={13} aria-hidden="true" />
                       )}
                       {copiedPhone === request.phone ? 'Copié' : 'Copier'}
                     </button>
-                  }
-                >
-                  <a href={`tel:${request.phone}`} className="tabular-nums hover:text-[#018ABE] hover:underline">
-                    {request.phone}
-                  </a>
-                </InfoCell>
-
-                <InfoCell
-                  icon={MapPin}
-                  label="Wilaya & adresse"
-                  sub={hasLocation && request.wilaya ? request.address : undefined}
-                >
-                  <span title={[request.wilaya, request.address].filter(Boolean).join(', ')}>
-                    {request.wilaya || request.address || <span className="font-normal text-[#02457A]/60">—</span>}
                   </span>
-                </InfoCell>
+                </Field>
 
-                <InfoCell icon={Building2} label="Type de bien">
-                  {propertyLabel || <span className="font-normal text-[#02457A]/60">—</span>}
-                </InfoCell>
+                <Field label="Lieu">
+                  <span title={[request.wilaya, request.address].filter(Boolean).join(', ')}>
+                    {[request.wilaya, request.address].filter(Boolean).join(' · ') || <Empty />}
+                  </span>
+                </Field>
+
+                <Field label="Type de bien">{propertyLabel || <Empty />}</Field>
               </div>
 
+              {/* Détail */}
               {isExpanded && (
-                <div className="space-y-6 bg-[#D6E8EE]/20 p-5 sm:p-6">
-                  {/* Mode de mesure */}
-                  <section className="rounded-xl border border-[#97CADB]/60 bg-white p-4 shadow-sm">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <h3 className="inline-flex items-center gap-2 text-sm font-bold text-[#001B48]">
-                        <Ruler size={16} className="text-[#018ABE]" aria-hidden="true" />
-                        Mode de mesure
-                      </h3>
-                      <span className="rounded-full bg-[#D6E8EE] px-3 py-1 text-xs font-bold text-[#02457A]">
-                        {request.status === 'visit_pending'
-                          ? 'Visite à organiser'
-                          : ({ known: 'Dimensions connues', unknown: 'Dimensions à confirmer', visit: 'Visite sur place' }[measurementMode] || 'Demande de devis')}
-                      </span>
+                <div className="space-y-6 border-t border-slate-200 p-4 sm:p-5">
+                  {/* Services souhaités */}
+                  <section>
+                    <h3 className="text-sm font-bold text-[#001B48]">Services souhaités</h3>
+                    <p className="mt-2 inline-flex flex-wrap items-center gap-1 rounded-lg border border-[#97CADB] bg-[#D6E8EE] px-3 py-2 text-sm text-[#001B48]">
+                      <span className="font-bold">Type de prestation :</span>
+                      <span className="font-bold">{request.serviceType === 'installation-only' ? 'Pose uniquement' : 'Fourniture et pose'}</span>
+                    </p>
+                    <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                      {visibleProjectItems.length > 0
+                        ? projectItemGroups.map((group) => (
+                            <div key={group.key} className="rounded-lg border border-slate-200 p-3">
+                              <h4 className="inline-flex items-center rounded-full bg-[#02457A] px-3.5 py-1.5 text-xs font-semibold leading-5 text-white shadow-sm">
+                                {group.label}
+                              </h4>
+                              {(group.sharedSurfaceSqm != null || group.sharedRoomCount != null) && (
+                                <p className="mt-0.5 text-xs font-medium text-slate-600">
+                                  {group.sharedSurfaceSqm != null && `${group.sharedSurfaceSqm} m²`}
+                                  {group.sharedSurfaceSqm != null && group.sharedRoomCount != null && ' · '}
+                                  {group.sharedRoomCount != null &&
+                                    `${group.sharedRoomCount} pièce${group.sharedRoomCount > 1 ? 's' : ''}`}
+                                </p>
+                              )}
+                              <ul className="mt-2 space-y-1.5">
+                                {[...group.items]
+                                  .sort(
+                                    (a, b) =>
+                                      Number(includedServiceIds.includes(a.serviceId)) -
+                                      Number(includedServiceIds.includes(b.serviceId)),
+                                  )
+                                  .map((item, index) => {
+                                    const isIncluded = includedServiceIds.includes(item.serviceId)
+                                    const showSurface =
+                                      item.surfaceSqm != null && item.surfaceSqm !== group.sharedSurfaceSqm
+                                    const showRooms =
+                                      item.roomCount != null && item.roomCount !== group.sharedRoomCount
+                                    return (
+                                      <li
+                                        key={`${item.serviceId || item.serviceName}-${index}`}
+                                        className="flex flex-wrap items-baseline justify-between gap-x-2 text-sm"
+                                      >
+                                        <span
+                                          className={
+                                            isIncluded
+                                              ? 'text-slate-500'
+                                              : 'rounded-md border border-[#97CADB] bg-[#D6E8EE] px-2 py-0.5 font-semibold text-[#001B48]'
+                                          }
+                                        >
+                                          {item.technicalName || item.serviceName}
+                                          {isIncluded && ' (inclus)'}
+                                          {item.assignedRooms?.length > 0 && (
+                                            <span className="mt-1 block font-normal text-slate-600">
+                                              {item.assignedRooms.map((room) => (
+                                                <span key={room.roomId} className="mr-2 inline-block">
+                                                  {room.name} ({room.surfaceSqm != null ? `${room.surfaceSqm} m²` : 'À confirmer'})
+                                                </span>
+                                              ))}
+                                            </span>
+                                          )}
+                                        </span>
+                                        {(showSurface || showRooms) && (
+                                          <span className="text-xs text-slate-600">
+                                            {showSurface && `${item.surfaceSqm} m²`}
+                                            {showSurface && showRooms && ' · '}
+                                            {showRooms && `${item.roomCount} pièce${item.roomCount > 1 ? 's' : ''}`}
+                                          </span>
+                                        )}
+                                      </li>
+                                    )
+                                  })}
+                              </ul>
+                            </div>
+                          ))
+                        : legacyServices.map((service) => (
+                            <div key={service} className="rounded-lg border border-slate-200 p-3 font-medium text-slate-900">
+                              {service}
+                            </div>
+                          ))}
                     </div>
+                  </section>
+
+                  {/* Dimensions / pièces */}
+                  <section>
+                    <h3 className="text-sm font-bold text-[#001B48]">
+                      {{ known: 'Dimensions', unknown: 'Pièces', visit: 'Visite sur place' }[measurementMode] || 'Dimensions'}
+                    </h3>
 
                     {measurementMode === 'known' && request.rooms?.length > 0 && (
-                      <ul className="mt-3 grid gap-3 sm:grid-cols-2">
+                      <ul className="mt-3 grid gap-2 sm:grid-cols-2">
                         {request.rooms.map((room, index) => (
                           <li
                             key={`${room.type}-${room.name}-${index}`}
-                            className="rounded-xl border border-[#D6E8EE] bg-[#D6E8EE]/30 p-3 text-xs text-[#02457A]"
+                            className="flex items-baseline justify-between gap-3 rounded-lg border border-slate-200 px-3 py-2 text-sm"
                           >
-                            <p className="font-bold text-[#001B48]">
-                              {room.name || room.type}{' '}
-                              <span className="font-semibold text-[#018ABE]">· {roomLabels[room.type] || room.type}</span>
-                            </p>
-                            <p className="mt-1">
-                              <span className="font-semibold text-[#001B48]">Surface :</span>{' '}
-                              {room.surfaceSqm != null ? `${room.surfaceSqm} m²` : 'Surface à confirmer'}
-                            </p>
+                            <span className="font-medium text-slate-900">
+                              {room.name || roomLabels[room.type] || room.type}
+                              {room.name && (
+                                <span className="font-normal text-slate-500"> ({roomLabels[room.type] || room.type})</span>
+                              )}
+                            </span>
+                            <span className="shrink-0 tabular-nums text-slate-700">
+                              {room.surfaceSqm != null ? `${room.surfaceSqm} m²` : 'À confirmer'}
+                            </span>
                           </li>
                         ))}
                       </ul>
                     )}
 
                     {measurementMode === 'unknown' && (
-                      <p className="mt-3 text-sm text-[#02457A]">
-                        <strong className="text-[#001B48]">Pièces :</strong>{' '}
+                      <p className="mt-2 text-sm text-slate-700">
                         {Object.entries(request.roomCounts || {})
                           .filter(([, count]) => count > 0)
-                          .map(([type, count]) => `${type === 'autre' ? (request.otherRoomType || 'Autres pièces') : (roomLabels[type] || type)} · ${count}`)
-                          .join(' · ')}
+                          .map(
+                            ([type, count]) =>
+                              `${count} ${type === 'autre' ? request.otherRoomType || 'autre(s)' : (roomLabels[type] || type).toLowerCase()}`,
+                          )
+                          .join(', ') || <Empty />}
+                      </p>
+                    )}
+
+                    {measurementMode === 'visit' && (
+                      <p className="mt-2 text-sm text-slate-700">
+                        <span className="text-slate-500">Disponibilités :</span> {request.preferredAvailability || '—'}
                       </p>
                     )}
 
                     {measurementMode !== 'known' && (
-                      <p className="mt-3 text-sm font-bold text-[#018ABE]">Surface à confirmer · Devis à confirmer</p>
-                    )}
-                    {measurementMode === 'visit' && (
-                      <p className="mt-2 text-sm text-[#02457A]">Disponibilités : {request.preferredAvailability || '—'}</p>
+                      <p className="mt-2 inline-block rounded-md bg-amber-50 px-2 py-1 text-xs font-semibold text-amber-900">
+                        Surface à confirmer
+                      </p>
                     )}
 
                     {request.photos?.length > 0 && (
-                      <div className="mt-3 flex flex-wrap gap-3">
+                      <div className="mt-3 flex flex-wrap gap-2">
                         {request.photos.map((photo, index) => (
-                          <a key={index} href={photo} target="_blank" rel="noreferrer">
+                          <a key={index} href={photo} target="_blank" rel="noreferrer" className={focusRing}>
                             <img
                               src={photo}
                               alt={`Photo du projet ${index + 1}`}
-                              className="size-20 rounded-lg border border-[#97CADB] object-cover transition hover:scale-105"
+                              className="size-20 rounded-lg border border-slate-200 object-cover"
                             />
                           </a>
                         ))}
@@ -485,48 +567,15 @@ const Requests = () => {
                     )}
                   </section>
 
-                  {/* Services souhaités (catégories + finitions) */}
-                  <section>
-                    <h3 className="text-xs font-semibold uppercase tracking-[0.12em] text-[#018ABE]">
-                      Services souhaités
-                    </h3>
-                    <ul className="mt-2.5 flex flex-col gap-3">
-                      {request.projectItems?.length > 0
-                        ? request.projectItems.map((item) => (
-                          <li key={`${item.categoryId}-${item.serviceId}`} className="space-y-2 rounded-xl border border-[#97CADB]/60 bg-white p-3 shadow-sm">
-                            <div className="flex flex-wrap gap-2">
-                              <span className={mainServiceBadgeClass}>{item.categoryLabel}</span>
-                            </div>
-                            <div className="flex flex-wrap gap-2">
-                              <span className={finishBadgeClass}>{item.serviceName}</span>
-                              {item.surfaceSqm != null && <span className={serviceDetailBadgeClass}>{item.surfaceSqm} m²</span>}
-                              {item.roomCount != null && (
-                                <span className={serviceDetailBadgeClass}>
-                                  {item.roomCount} pièce{item.roomCount > 1 ? 's' : ''}
-                                </span>
-                              )}
-                            </div>
-                          </li>
-                        ))
-                        : request.services.map((service) => (
-                          <li key={service}>
-                            <span className={mainServiceBadgeClass}>{service}</span>
-                          </li>
-                        ))}
-                    </ul>
-                  </section>
-
                   {/* Détails du projet */}
-                  <section>
-                    <h3 className="text-xs font-semibold uppercase tracking-[0.12em] text-[#018ABE]">
-                      Détails du projet
-                    </h3>
-                    <p className="mt-2 whitespace-pre-line rounded-xl border border-[#D6E8EE] bg-white p-4 text-sm leading-relaxed text-[#02457A]">
-                      {request.projectDetails || (
-                        <span className="italic text-[#02457A]/60">Aucun détail complémentaire.</span>
-                      )}
-                    </p>
-                  </section>
+                  {request.projectDetails && (
+                    <section>
+                      <h3 className="text-sm font-bold text-[#001B48]">Message du client</h3>
+                      <p className="mt-2 whitespace-pre-line rounded-lg bg-slate-50 p-3 text-sm leading-relaxed text-slate-800">
+                        {request.projectDetails}
+                      </p>
+                    </section>
+                  )}
                 </div>
               )}
             </li>

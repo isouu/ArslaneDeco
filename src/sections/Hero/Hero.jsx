@@ -52,7 +52,7 @@ const Hero = () => {
             {services.map(({ icon: Icon, label }) => (
               <li
                 key={label}
-                className="inline-flex items-center gap-1.5 rounded-full border border-white/80 bg-white/60 px-3.5 py-1.5 text-xs font-semibold text-gray-800 shadow-sm backdrop-blur"
+                className="inline-flex items-center gap-1.5 rounded-full border border-white/80 bg-white/15 px-3.5 py-1.5 text-xs font-semibold text-gray-800 shadow-sm backdrop-blur"
               >
                 <Icon size={14} className="text-[#C4992C]" aria-hidden="true" />
                 {label}
@@ -61,7 +61,7 @@ const Hero = () => {
           </ul>
 
           {/* Bouton devis */}
-          <div className="mt-8 flex flex-col items-center justify-center gap-4 sm:flex-row lg:justify-start">
+          <div className="mt-8 flex flex-col w-full gap-4 sm:flex-row lg:justify-start">
             <Link
               to="/demander-un-devis"
               className="group relative inline-flex items-center justify-center gap-3 overflow-hidden rounded-2xl border border-[#b38b25] bg-gradient-to-r from-[#C4992C] to-[#D9B253] px-7 py-3.5 text-lg font-semibold text-white shadow-xl shadow-[#C4992C]/30 transition duration-200 hover:-translate-y-0.5 hover:shadow-2xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C4992C]"

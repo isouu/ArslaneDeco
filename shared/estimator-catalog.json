@@ -1,5 +1,6 @@
 {
   "ratesDAperSqm": {
+    "fourniture": 550,
     "preparation-murs": 550,
     "stico": 2500,
     "khayal": 1200,
@@ -16,10 +17,10 @@
     "roomCountMax": 100
   },
   "propertyTypes": [
-    { "value": "villa", "label": "Villa" },
-    { "value": "appartement", "label": "Appartement" },
-    { "value": "local-commercial", "label": "Local commercial" },
-    { "value": "bureau", "label": "Bureau" }
+    { "value": "villa", "label": "Villa", "description": "Maison individuelle ou résidence avec plusieurs espaces à rénover." },
+    { "value": "appartement", "label": "Appartement", "description": "Appartement ou logement avec murs, plafonds ou pièces à mettre à jour." },
+    { "value": "local-commercial", "label": "Local commercial", "description": "Espace professionnel ou boutique à personnaliser et améliorer." },
+    { "value": "bureau", "label": "Bureau", "description": "Bureau ou espace de travail nécessitant une rénovation propre et fonctionnelle." }
   ],
   "categories": [
     {
@@ -29,8 +30,8 @@
       "icon": "PaintRoller",
       "imageServiceId": "peinture-murs",
       "finishes": [
-        { "serviceId": "peinture-plafonds", "name": "Peinture des plafonds", "technicalName": "Peinture des plafonds", "presentation": "checkbox" },
-        { "serviceId": "preparation-murs", "name": "Préparation des murs", "technicalName": "Préparation des murs", "description": "Fixateur aqueux + enduit + ponçage + fixateur aqueux.", "presentation": "checkbox" },
+        { "serviceId": "preparation-murs", "name": "Préparation des murs", "displayName": "Préparation des murs", "technicalName": "Préparation des murs", "description": "Fixateur aqueux + enduit + ponçage + fixateur aqueux.", "price": "À partir de 550 DA/m²", "presentation": "included" },
+        { "serviceId": "fourniture", "name": "Fourniture et pose", "displayName": "Fourniture et pose", "technicalName": "Fourniture et pose", "description": "Matériaux + pose inclus. Le prix final des matériaux est déterminé par le peintre.", "presentation": "included" },
         { "serviceId": "satine", "name": "Satiné", "displayName": "Finition satinée", "technicalName": "Satiné", "description": "Une finition douce avec un léger effet brillant.", "image": "" }
       ]
     },
@@ -41,8 +42,10 @@
       "icon": "Building2",
       "imageServiceId": "monocouche",
       "finishes": [
+        { "serviceId": "preparation-murs", "name": "Préparation des murs", "displayName": "Préparation des murs", "technicalName": "Préparation des murs", "description": "Fixateur aqueux + enduit + ponçage + fixateur aqueux.", "price": "À partir de 550 DA/m²", "presentation": "included" },
         { "serviceId": "monocouche", "name": "Mono-couche", "displayName": "Finition façade protectrice", "technicalName": "Mono-couche" },
-        { "serviceId": "griffer", "name": "Griffer", "displayName": "Relief texturé de façade", "technicalName": "Griffer" }
+        { "serviceId": "griffer", "name": "Griffer", "displayName": "Relief texturé de façade", "technicalName": "Griffer" },
+        { "serviceId": "fourniture", "name": "Fourniture et pose", "displayName": "Fourniture et pose", "technicalName": "Fourniture et pose", "description": "Matériaux + pose inclus. Le prix final des matériaux est déterminé par le peintre.", "presentation": "included" }
       ]
     },
     {
@@ -52,11 +55,14 @@
       "icon": "PanelsTopLeft",
       "imageServiceId": "stico",
       "finishes": [
+        { "serviceId": "preparation-murs", "name": "Préparation des murs", "displayName": "Préparation des murs", "technicalName": "Préparation des murs", "description": "Fixateur aqueux + enduit + ponçage + fixateur aqueux.", "price": "À partir de 550 DA/m²", "presentation": "included" },
         { "serviceId": "stico", "name": "Stucco", "displayName": "Finition décorative lisse", "technicalName": "Stucco", "description": "Un effet décoratif élégant pour donner du caractère à vos murs.", "image": "" },
-        { "serviceId": "travertino", "name": "Travertino", "displayName": "Effet pierre naturelle", "technicalName": "Travertino", "description": "Un aspect pierre naturelle pour un style raffiné.", "image": "" },
+        { "serviceId": "travertino", "name": "Travertino", "displayName": "Effet pierre naturelle", "technicalName": "Travertino", "description": "Un aspect pierre naturel pour un style raffiné.", "image": "" },
         { "serviceId": "seta", "name": "Seta", "displayName": "Reflets soyeux", "technicalName": "Seta", "description": "Un effet soyeux et lumineux.", "image": "" },
         { "serviceId": "sable", "name": "Sablé", "displayName": "Texture minérale douce", "technicalName": "Sablé", "description": "Une finition texturée avec un aspect sablé.", "image": "" },
-        { "serviceId": "moulure", "name": "Moulures", "displayName": "Relief décoratif mural", "technicalName": "Moulure", "description": "Des détails décoratifs pour habiller vos murs.", "image": "" }
+        { "serviceId": "khayal", "name": "Khayal", "displayName": "Effet décoratif Khayal", "technicalName": "Khayal", "description": "Une finition décorative originale pour apporter une touche artistique et élégante à vos murs.", "image": "" },
+        { "serviceId": "moulure", "name": "Moulures", "displayName": "Relief décoratif mural", "technicalName": "Moulure", "description": "Des détails décoratifs pour habiller vos murs.", "image": "" },
+        { "serviceId": "fourniture", "name": "Fourniture et pose", "displayName": "Fourniture et pose", "technicalName": "Fourniture et pose", "description": "Matériaux + pose inclus. Le prix final des matériaux est déterminé par le peintre.", "presentation": "included" }
       ]
     },
     {
@@ -66,7 +72,8 @@
       "icon": "Layers3",
       "imageServiceId": "epoxy-industriel",
       "finishes": [
-        { "serviceId": "epoxy-industriel", "name": "Époxy industriel simple", "displayName": "Fourniture", "technicalName": "Époxy industriel simple" },
+        { "serviceId": "fourniture", "name": "Fourniture et pose", "displayName": "Fourniture et pose", "technicalName": "Fourniture et pose", "description": "Les matériaux et la pose sont inclus. Le prix final des matériaux est confirmé par le peintre.", "presentation": "included" },
+        { "serviceId": "epoxy-industriel", "name": "Époxy industriel simple", "displayName": "Fourniture et pose", "technicalName": "Époxy industriel simple" },
         { "serviceId": "epoxy-marbre", "name": "Époxy résine marbre", "displayName": "Fourniture et pose", "technicalName": "Époxy résine marbre" },
         { "serviceId": "beton-cire", "name": "Béton ciré", "displayName": "Finition minérale sans joints", "technicalName": "Béton ciré" }
       ]

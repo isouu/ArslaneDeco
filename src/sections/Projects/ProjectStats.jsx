@@ -1,11 +1,19 @@
 
 import { useEffect, useRef, useState } from 'react';
+import { Briefcase, CalendarDays, MapPin, Users } from 'lucide-react';
+
+const DEFAULT_STATS = {
+  projects: 25,
+  years: 5,
+  cities: 9,
+  clients: 25,
+};
 
 const STAT_KEYS = [
-  { key: 'projects', label: 'Projets réalisés' },
-  { key: 'years', label: "Années d'expérience" },
-  { key: 'cities', label: 'Villes couvertes' },
-  { key: 'clients', label: 'Clients satisfaits' },
+  { key: 'projects', label: 'Projets réalisés', Icon: Briefcase },
+  { key: 'years', label: "Années d'expérience", Icon: CalendarDays },
+  { key: 'cities', label: 'Villes couvertes', Icon: MapPin },
+  { key: 'clients', label: 'Clients satisfaits', Icon: Users },
 ];
 
 const DURATION_MS = 1500;
@@ -53,28 +61,26 @@ function useCountUp(target, active) {
   return value;
 }
 
-function StatItem({ label, target, active, isLast,isFirst}) {
+function StatItem({ label, target, active, isLast, isFirst, Icon }) {
   const value = useCountUp(Number(target) || 0, active);
 
   return (
-      <div
-        className={`w-1/2 text-center md:w-1/4 ${
-          !isLast ? 'md:border-r md:border-gray-200' : ''
-        }`}
-      >
-    
-      <div className="text-[2.6rem] font-semibold tracking-tight text-gray-900 sm:text-2xl xl:text-6xl">
+    <div className={`min-w-0 text-center ${!isLast ? 'md:border-r md:border-gray-200' : ''}`}>
+      <span className="mx-auto mb-3 grid size-10 place-items-center rounded-full bg-white/15 text-[#1b1913] sm:size-11">
+        <Icon size={25} strokeWidth={1.8} aria-hidden="true" />
+      </span>
+      <div className="text-4xl font-semibold tracking-tight text-[#282622] sm:text-5xl lg:text-6xl">
         {isFirst && '+'}{value}
       </div>
 
-      <p className="mt-1 text-xs font-medium uppercase tracking-[0.15em] text-gray-500 sm:text-sm">
+      <p className="mt-2 text-[0.65rem] font-medium uppercase tracking-[0.12em] text-gray-500 sm:text-sm sm:tracking-[0.15em]">
         {label}
       </p>
     </div>
   );
 }
 
-export default function ProjectStats({ stats }) {
+export default function ProjectStats({ stats = DEFAULT_STATS }) {
   const ref = useRef(null);
   const [started, setStarted] = useState(false);
 
@@ -103,25 +109,25 @@ export default function ProjectStats({ stats }) {
     return () => observer.disconnect();
   }, [stats]);
 
-  if (!stats) return null;
-
   return (
-    <div
+    <section
       ref={ref}
-      className="mx-auto max-w-6xl px-4 py-8 sm:px-6 md:py-12 lg:px-8"
+      aria-label="Quelques chiffres"
+      className=" bg-gradient-to-b from-[#C4992C]/10 to-white"
     >
-      <div className="flex flex-wrap items-center justify-around gap-y-8">
-        {STAT_KEYS.map(({ key, label }, index) => (
+      <div className="mx-auto grid max-w-full grid-cols-2 gap-y-7 px-4 py-9 sm:px-6 md:grid-cols-4 md:gap-y-0 md:py-12 lg:px-8">
+        {STAT_KEYS.map(({ key, label, Icon }, index) => (
           <StatItem
             key={key}
             label={label}
-            target={stats[key]}
+            Icon={Icon}
+            target={stats[key] ?? DEFAULT_STATS[key]}
             active={started}
             isLast={index === STAT_KEYS.length - 1}
             isFirst={index === 0}
           />
         ))}
       </div>
-    </div>
+    </section>
   );
 }

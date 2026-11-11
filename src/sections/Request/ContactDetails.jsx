@@ -1,15 +1,14 @@
 const fieldClassName =
   'mt-2 h-12 w-full rounded-xl border border-[var(--surface-border)] bg-white px-3.5 text-sm text-[var(--text)] shadow-sm shadow-[var(--primary)]/[0.02] outline-none transition placeholder:text-[#58625B] hover:border-[var(--moss)] focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--moss)]/20 motion-reduce:transition-none'
 
-const ContactDetails = ({ values, onChange, errors = {} }) => (
+const ContactDetails = ({ values, onChange, errors = {}, t = { contact: {} } }) => (
   <div className="space-y-5">
-    {/* CHAMPS CLIENT : ajouter ou retirer des coordonnées dans cette section. */}
     <div className="grid gap-5 sm:grid-cols-2">
       <ContactInput
         id="lastName"
         name="lastName"
-        label="Nom"
-        placeholder="Votre nom"
+        label={t.contact.lastName || 'Nom de famille'}
+        placeholder={t.language === 'AR' ? 'اللقب' : 'Nom de famille'}
         autoComplete="family-name"
         maxLength={120}
         values={values}
@@ -19,8 +18,8 @@ const ContactDetails = ({ values, onChange, errors = {} }) => (
       <ContactInput
         id="firstName"
         name="firstName"
-        label="Prénom"
-        placeholder="Votre prénom"
+        label={t.contact.firstName || 'Prénom'}
+        placeholder={t.language === 'AR' ? 'الاسم' : 'Prénom'}
         autoComplete="given-name"
         maxLength={120}
         values={values}
@@ -32,9 +31,11 @@ const ContactDetails = ({ values, onChange, errors = {} }) => (
     <ContactInput
       id="phone"
       name="phone"
-      label="Numéro de téléphone"
+      label={t.contact.phone || 'Téléphone'}
       type="tel"
-      placeholder="Ex. 0550123456"
+      dir="ltr"
+      isArabic={t.language === 'AR'}
+      placeholder={t.language === 'AR' ? 'مثال: 0550123456' : 'Ex. 0550123456'}
       autoComplete="tel"
       inputMode="tel"
       maxLength={10}
@@ -48,8 +49,8 @@ const ContactDetails = ({ values, onChange, errors = {} }) => (
       <ContactInput
         id="wilaya"
         name="wilaya"
-        label="Ville / Wilaya"
-        placeholder="Ex. Annaba"
+        label={t.contact.wilaya || 'Ville / Wilaya'}
+        placeholder={t.language === 'AR' ? 'مثال: عنابة' : 'Ex. Annaba'}
         autoComplete="address-level1"
         maxLength={120}
         values={values}
@@ -59,8 +60,8 @@ const ContactDetails = ({ values, onChange, errors = {} }) => (
       <ContactInput
         id="address"
         name="address"
-        label="Adresse"
-        placeholder="Votre adresse"
+        label={t.contact.address || 'Adresse'}
+        placeholder={t.language === 'AR' ? 'عنوانك' : 'Votre adresse'}
         autoComplete="street-address"
         maxLength={250}
         required={false}
@@ -77,6 +78,8 @@ const ContactInput = ({
   name,
   label,
   type = 'text',
+  dir,
+  isArabic = false,
   placeholder,
   autoComplete,
   inputMode,
@@ -88,7 +91,7 @@ const ContactInput = ({
   onChange,
   errors,
 }) => (
-  <label className="block text-sm font-semibold text-gray-900">
+  <label className={`block text-sm font-semibold text-gray-900 ${isArabic ? 'text-right' : ''}`}>
     {label} {required && <span className="text-red-700">*</span>}
     <input
       id={id}
@@ -96,6 +99,7 @@ const ContactInput = ({
       value={values[name]}
       onChange={onChange}
       type={type}
+      dir={dir}
       required={required}
       pattern={pattern}
       maxLength={maxLength}
@@ -103,8 +107,9 @@ const ContactInput = ({
       autoComplete={autoComplete}
       placeholder={placeholder}
       aria-invalid={Boolean(errors[name])}
+      data-focus-invalid={errors[name] ? 'true' : undefined}
       aria-describedby={[hint && `${id}-hint`, errors[name] && `${id}-error`].filter(Boolean).join(' ') || undefined}
-      className={`${fieldClassName} ${errors[name] ? 'border-red-400 focus:border-red-600 focus:ring-red-500/15' : ''}`}
+      className={`${fieldClassName} ${isArabic ? 'text-right' : ''} ${errors[name] ? 'border-red-400 focus:border-red-600 focus:ring-red-500/15' : ''}`}
     />
     {hint && <span id={`${id}-hint`} className="mt-1.5 block text-xs font-normal text-gray-600">{hint}</span>}
     {errors[name] && (

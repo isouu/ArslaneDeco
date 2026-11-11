@@ -1,5 +1,15 @@
 const mongoose = require('mongoose')
 
+const projectItemRoomSchema = new mongoose.Schema(
+  {
+    roomId: { type: String, required: true, trim: true, maxlength: 100 },
+    name: { type: String, required: true, trim: true, maxlength: 60 },
+    type: { type: String, enum: ['chambre', 'salon', 'cuisine', 'salle-de-bain', 'autre'], required: true },
+    surfaceSqm: { type: Number, min: 0, max: 10000, default: null },
+  },
+  { _id: false },
+)
+
 const projectItemSchema = new mongoose.Schema(
   {
     categoryId: { type: String, required: true },
@@ -10,6 +20,7 @@ const projectItemSchema = new mongoose.Schema(
     measurementType: { type: String, enum: ['sqm', 'rooms'], required: true },
     surfaceSqm: { type: Number, default: null },
     roomCount: { type: Number, default: null },
+    assignedRooms: { type: [projectItemRoomSchema], default: [] },
     rateDAperSqm: { type: Number, default: null },
     subtotalDA: { type: Number, default: null },
     quoteRequired: { type: Boolean, required: true },
@@ -18,6 +29,7 @@ const projectItemSchema = new mongoose.Schema(
 )
 
 const roomSchema = new mongoose.Schema({
+  id: { type: String, trim: true, maxlength: 100, default: '' },
   type: { type: String, enum: ['chambre', 'salon', 'cuisine', 'salle-de-bain', 'autre'], required: true },
   name: { type: String, trim: true, maxlength: 60, default: '' },
   surfaceSqm: { type: Number, min: 0, max: 10000, default: null },
@@ -42,6 +54,7 @@ const quoteRequestSchema = new mongoose.Schema(
     },
     projectItems: { type: [projectItemSchema], default: [] },
     measurementMode: { type: String, enum: ['known', 'unknown', 'visit'], default: 'known', index: true },
+    serviceType: { type: String, enum: ['supply-and-installation', 'installation-only'], default: 'supply-and-installation' },
     rooms: { type: [roomSchema], default: [] },
     roomCounts: { type: mongoose.Schema.Types.Mixed, default: {} },
     otherRoomType: { type: String, trim: true, maxlength: 60, default: '' },
@@ -60,6 +73,7 @@ const quoteRequestSchema = new mongoose.Schema(
     duplicateAttemptCount: { type: Number, min: 0, default: 0 },
     duplicateDetectedAt: { type: Date, default: null },
     duplicateReviewedAt: { type: Date, default: null },
+    language: { type: String, enum: ['fr', 'ar'], default: 'fr', index: true },
     client: { type: mongoose.Schema.Types.ObjectId, ref: 'Client', required: true },
     status: {
       type: String,

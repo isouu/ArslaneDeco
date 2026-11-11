@@ -17,21 +17,21 @@ export const quoteServiceGroups = [
         ],
       },
       {
-        id: 'peinture-plafonds',
-        name: 'Peinture des plafonds',
-        description: 'Une finition nette pour apporter lumière et fraîcheur.',
-        price: 'À partir de 30 000 DA',
-        image: projectImage('photo-1600607687920-4e2a09cf159d'),
+        id: 'preparation-murs',
+        name: 'Préparation des murs',
+        description: 'Fixateur aqueux + enduit + ponçage + fixateur aqueux.',
+        price: '550 DA/m²',
+        image: projectImage('photo-1600566753086-00f18fb6b3ea'),
         examples: [
-          projectImage('photo-1600607687920-4e2a09cf159d'),
+          projectImage('photo-1600566753086-00f18fb6b3ea'),
           projectImage('photo-1600566753190-17f0baa2a6c3'),
         ],
       },
       {
-        id: 'preparation-murs',
-        name: 'Préparation des murs',
-        description: 'Fixateur aqueux + enduit + ponçage + fixateur aqueux.',
-        price: 'À partir de 550 DA/m²',
+        id: 'fourniture',
+        name: 'Fourniture et pose',
+        description: 'Les matériaux et la pose sont inclus. Le prix final des matériaux est confirmé par le peintre.',
+        price: 'Selon devis final du peintre',
         image: projectImage('photo-1600566753086-00f18fb6b3ea'),
         examples: [
           projectImage('photo-1600566753086-00f18fb6b3ea'),
@@ -140,6 +140,7 @@ export const quoteServiceGroups = [
       {
         id: 'seta',
         name: 'Seta',
+        price: 'À partir de 1 200 DA/m²',
         description: 'Des reflets soyeux pour une ambiance lumineuse.',
         image: projectImage('photo-1600607687939-ce8a6c25118c'),
         examples: [
@@ -166,7 +167,7 @@ export const quoteServiceGroups = [
         id: 'epoxy-industriel',
         name: 'Époxy industriel simple',
         description: 'Un revêtement résistant et facile à nettoyer.',
-        price: 'À partir de 5 500 DA/m² · fourniture',
+        price: 'À partir de 5 500 DA/m² · fourniture et pose',
         image: projectImage('photo-1600607687920-4e2a09cf159d'),
         examples: [
           projectImage('photo-1600607687920-4e2a09cf159d'),

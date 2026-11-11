@@ -10,6 +10,7 @@ const categoryServices = {
 export const createQuoteRequestPayload = ({
   values,
   measurementMode,
+  serviceType,
   rooms,
   roomCounts,
   requestedServices = [],
@@ -18,6 +19,7 @@ export const createQuoteRequestPayload = ({
   estimateLines,
   estimatedTotalDA,
   estimateNeedsQuote,
+  locale = 'fr',
 }) => {
   const known = measurementMode === 'known'
   const projectServices = [...new Set(estimateLines.map((line) => categoryServices[line.categoryId]).filter(Boolean))]
@@ -39,7 +41,9 @@ export const createQuoteRequestPayload = ({
     estimatedTotalDA: known ? estimatedTotalDA : 0,
     estimateNeedsQuote: known ? estimateNeedsQuote : true,
     measurementMode,
-    rooms: known ? rooms.map(({ type, name, surfaceSqm, services: roomServices }) => ({
+    serviceType,
+    rooms: known ? rooms.map(({ id, type, name, surfaceSqm, services: roomServices }) => ({
+      id,
       type,
       name: name.trim(),
       surfaceSqm: surfaceSqm === '' || surfaceSqm == null ? null : Number(surfaceSqm),
@@ -50,5 +54,6 @@ export const createQuoteRequestPayload = ({
       : {},
     preferredAvailability,
     photos,
+    language: locale === 'ar' ? 'ar' : 'fr',
   }
 }

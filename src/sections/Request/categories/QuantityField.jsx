@@ -1,7 +1,8 @@
 import { Info } from 'lucide-react'
 import { estimateLimits, isValidEstimateMeasurement } from '@/lib/estimatorCatalog'
 
-const QuantityField = ({ category, area, onUpdateArea, showSelectionError }) => {
+const QuantityField = ({ category, area, onUpdateArea, showSelectionError, locale = 'fr' }) => {
+  const isArabic = locale === 'ar'
   const hasSurface = area.surfaceSqm !== '' && area.surfaceSqm != null
   const hasRoomCount = area.roomCount !== '' && area.roomCount != null
   const surfaceValid = !hasSurface || isValidEstimateMeasurement('sqm', area.surfaceSqm)
@@ -19,10 +20,10 @@ const QuantityField = ({ category, area, onUpdateArea, showSelectionError }) => 
 
   return (
     <fieldset className="rounded-2xl border border-[var(--surface-border)] bg-[var(--bg)]/60 p-4">
-      <legend className="text-sm font-semibold text-[var(--text)]">Indiquez une quantité</legend>
+      <legend className="text-sm font-semibold text-[var(--text)]">{isArabic ? 'حدد الكمية' : 'Indiquez une quantité'}</legend>
       <div className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2">
         <label htmlFor={`${category.id}-surface`} className="block text-sm font-semibold text-[var(--text)]">
-          Surface (m²)
+          {isArabic ? 'المساحة (م²)' : 'Surface (m²)'}
           <input
             id={`${category.id}-surface`}
             data-quantity-category={category.id}
@@ -36,7 +37,7 @@ const QuantityField = ({ category, area, onUpdateArea, showSelectionError }) => 
             onChange={(event) => updateMeasurement('sqm', event.target.value)}
             aria-invalid={showSelectionError && surfaceInvalid}
             aria-describedby={showSelectionError && surfaceInvalid ? errorId : undefined}
-            placeholder="Ex. 45"
+            placeholder={isArabic ? 'مثال: 45' : 'Ex. 45'}
             className={`h-12 w-full rounded-xl border bg-white px-3.5 pr-14 text-sm font-medium text-[var(--text)] shadow-sm outline-none transition placeholder:font-normal placeholder:text-[var(--muted-text)] focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--moss)]/20 motion-reduce:transition-none ${
               showSelectionError && surfaceInvalid
                 ? 'border-red-500'
@@ -45,7 +46,7 @@ const QuantityField = ({ category, area, onUpdateArea, showSelectionError }) => 
           />
         </label>
         <label htmlFor={`${category.id}-rooms`} className="block text-sm font-semibold text-[var(--text)]">
-          Nombre de pièces
+          {isArabic ? 'عدد الغرف' : 'Nombre de pièces'}
           <input
             id={`${category.id}-rooms`}
             data-focus-invalid={showSelectionError && roomCountInvalid ? 'true' : undefined}
@@ -58,7 +59,7 @@ const QuantityField = ({ category, area, onUpdateArea, showSelectionError }) => 
             onChange={(event) => updateMeasurement('rooms', event.target.value)}
             aria-invalid={showSelectionError && roomCountInvalid}
             aria-describedby={showSelectionError && roomCountInvalid ? errorId : undefined}
-            placeholder="Ex. 3"
+            placeholder={isArabic ? 'مثال: 3' : 'Ex. 3'}
             className={`mt-2 h-12 w-full rounded-xl border bg-white px-3.5 text-sm font-medium text-[var(--text)] shadow-sm outline-none transition placeholder:font-normal placeholder:text-[var(--muted-text)] focus:border-[var(--primary)] focus:ring-4 focus:ring-[var(--moss)]/20 motion-reduce:transition-none ${
               showSelectionError && roomCountInvalid
                 ? 'border-red-500'
@@ -70,16 +71,20 @@ const QuantityField = ({ category, area, onUpdateArea, showSelectionError }) => 
       {showSelectionError && !isValid && (
         <p id={errorId} role="alert" className="mt-2 text-xs font-medium text-red-700">
           {hasSurface && !surfaceValid
-            ? `Indiquez une surface supérieure à 0 et inférieure ou égale à ${estimateLimits.surfaceSqmMax} m².`
+            ? (isArabic
+              ? `أدخل مساحة أكبر من 0 وأقل من أو تساوي ${estimateLimits.surfaceSqmMax} م².`
+              : `Indiquez une surface supérieure à 0 et inférieure ou égale à ${estimateLimits.surfaceSqmMax} m².`)
             : hasRoomCount && !roomCountValid
-              ? `Indiquez un nombre entier entre ${estimateLimits.roomCountMin} et ${estimateLimits.roomCountMax} pièces.`
-              : 'Indiquez une surface en m², un nombre de pièces, ou les deux.'}
+              ? (isArabic
+                ? `أدخل عدد صحيح بين ${estimateLimits.roomCountMin} و ${estimateLimits.roomCountMax} غرفة.`
+                : `Indiquez un nombre entier entre ${estimateLimits.roomCountMin} et ${estimateLimits.roomCountMax} pièces.`)
+              : (isArabic ? 'أدخل المساحة بالمتر المربع أو عدد الغرف أو الاثنين.' : 'Indiquez une surface en m², un nombre de pièces, ou les deux.')}
         </p>
       )}
       {hasRoomCount && !hasSurface && (
         <p className="mt-2 flex items-start gap-2 text-xs leading-5 text-[var(--muted-text)]">
           <Info size={15} className="mt-0.5 shrink-0" aria-hidden="true" />
-          Le nombre de pièces ne permet pas de calculer une surface : le montant sera confirmé par devis.
+          {isArabic ? 'لا يسمح عدد الغرف بحساب المساحة: سيتم تأكيد المبلغ لاحقًا في العرض.' : 'Le nombre de pièces ne permet pas de calculer une surface : le montant sera confirmé par devis.'}
         </p>
       )}
     </fieldset>
